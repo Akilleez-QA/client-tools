@@ -19,6 +19,8 @@ Ask the operator for the galaxy name, version and SHA-256 of `client.json` throu
 3. With the Web Client closed, follow the operator's load order in a dedicated copy of the installation. Keep your original files. The archive is an update to a complete client. The Web Client already includes the pilot-only launch controls in its bundled native sources.
 4. Restart the Web Client. In **Mods**, open this listing, select the same `client.json` and choose **Check selected game folder**. Check all 34 resources against the file list. Resolve missing, different or unreadable files with the operator before joining. A count without the file list only checks presence.
 
+If the archive matches but the selected folder does not, check the folder and load order first. **Missing** means the client search found no provider. **Different** means a file was found but its bytes differ from the operator’s version. **Ambiguous** indicates conflicting records for that path. **Unknown** means the checker could not establish the result. A duplicate entry elsewhere in a TOC does not affect unrelated paths.
+
 The file check runs locally. JAFFM Outpost never installs files or changes the server. A matching installation still needs an in-game check.
 
 ## Build for your own galaxy

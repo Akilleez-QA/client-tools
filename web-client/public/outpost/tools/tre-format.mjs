@@ -11,8 +11,12 @@ const MAX_PATH = 511;
 const encoder = new TextEncoder();
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
+// Only fixed explanations and numeric fields belong in an index diagnostic.
+// A gateway may show one to players without disclosing local paths or names.
+export class TreIndexError extends Error {}
+
 function check(condition, message) {
-  if (!condition) throw new Error(message);
+  if (!condition) throw new TreIndexError(message);
 }
 
 // Crc::calculate in sharedFoundation uses the high byte first.
@@ -145,8 +149,9 @@ function checksum(bytes, offset) {
   return result === '00000000000000000000000000000000' ? null : result;
 }
 
-/** Read metadata from a File or Blob. Entries are keyed by normalized virtual path. */
-export async function readTreIndex(file, { signal, onProgress } = {}) {
+/** Read metadata from a File or Blob. Only installation coverage opts into
+ * per-path TOC ambiguity. Archive inspection and packaging remain strict. */
+export async function readTreIndex(file, { signal, onProgress, markTocDuplicates = false } = {}) {
   check(file instanceof Blob && file.size >= HEADER && file.size <= MAX_INT,
     'Choose an archive between 36 bytes and 2,147,483,647 bytes.');
   const info = header(await plainBytes(blockRange(file, 0, HEADER)));
@@ -185,20 +190,35 @@ export async function readTreIndex(file, { signal, onProgress } = {}) {
       check(path.length === word(at + 8), `Record ${i + 1} has a mismatched path length.`);
       nextName += path.length + 1;
     }
-    const member = toc ? memberNames[records.getUint16(at + 2, true)] : null;
-    check(!toc || member, `Record ${i + 1} points to an unknown archive.`);
-    check(method === 0 || method === 2, `Record ${i + 1} has an unsupported compression method.`);
-    check(size <= MAX_INT && (size
-      ? stored > 0 && offset >= (toc ? 1 : HEADER) && offset + stored <= (toc ? MAX_INT : info.tableOffset)
-      : stored === 0), `Record ${i + 1} has an invalid data range.`);
-    check(!entries.has(path), `Record ${i + 1} duplicates another virtual path.`);
+    // SearchTOC::localExists skips either sentinel before looking up storage.
+    // Its fields never authorize a payload read. A TREE tombstone instead
+    // hides lower mounts and keeps the original TREE validation below.
+    const unavailable = toc && (!size || !offset);
+    const member = toc ? memberNames[records.getUint16(at + 2, true)] ?? null : null;
+    if (!unavailable) {
+      check(!toc || member, `Record ${i + 1} points to an unknown archive.`);
+      check(method === 0 || method === 2, `Record ${i + 1} has an unsupported compression method.`);
+      check(size <= MAX_INT && (size
+        ? stored > 0 && offset >= (toc ? 1 : HEADER) && offset + stored <= (toc ? MAX_INT : info.tableOffset)
+        : stored === 0), `Record ${i + 1} has an invalid data range.`);
+    }
+    const prior = entries.get(path);
+    check(!prior || (toc && markTocDuplicates === true), `Record ${i + 1} duplicates another virtual path.`);
     const crcValid = pathCrc(path) === crc;
     if (!crcValid) crcErrors++;
     if (previousCrc > crc || (previousCrc === crc && previousPath > path)) sorted = false;
     previousCrc = crc;
     previousPath = path;
+    if (prior) {
+      // SearchTOC stops at its first binary-search match. If all copies
+      // have a zero length or offset, every match falls through to lower
+      // mounts. Otherwise do not guess a winner or expose a payload range.
+      const allUnavailable = unavailable && prior.marker === 'unavailable';
+      entries.set(path, { path, marker: allUnavailable ? 'unavailable' : 'ambiguous' });
+      continue;
+    }
     entries.set(path, { path, crc, crcValid, size, stored, offset, method, member,
-      marker: size ? null : toc ? 'unavailable' : 'deleted',
+      marker: unavailable ? 'unavailable' : size ? null : 'deleted',
       storedMd5: hashes && size ? checksum(hashes, i * 16) : null });
   }
   check(!toc || nextName === names.length, 'The TOC path table has unreferenced names.');
@@ -244,14 +264,18 @@ export const treExtensions = Object.freeze([
 ]);
 export const treLimits = Object.freeze({ files: 128, perFile: 32 * MiB, total: 128 * MiB });
 
+function checkInput(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
 export function creatorPath(file, target) {
-  check(typeof File === 'function' && file instanceof File, 'Choose a loose file from this device.');
-  check(file.size > 0 && file.size <= treLimits.perFile, 'Each file must contain data and be at most 32 MiB.');
+  checkInput(typeof File === 'function' && file instanceof File, 'Choose a loose file from this device.');
+  checkInput(file.size > 0 && file.size <= treLimits.perFile, 'Each file must contain data and be at most 32 MiB.');
   const ext = treExtensions.find(suffix => file.name.toLowerCase().endsWith(suffix));
-  check(ext, 'Choose an allowed data format. Archives and scripts cannot be packed.');
+  checkInput(ext, 'Choose an allowed data format. Archives and scripts cannot be packed.');
   const path = trePath(target);
-  check(path.endsWith(ext), `Keep the original ${ext} extension on the target path.`);
-  check(path.split('/').every(part => /^[a-z0-9_-][a-z0-9_. -]*$/.test(part) &&
+  checkInput(path.endsWith(ext), `Keep the original ${ext} extension on the target path.`);
+  checkInput(path.split('/').every(part => /^[a-z0-9_-][a-z0-9_. -]*$/.test(part) &&
     !/[ .]$/.test(part) && !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/.test(part)),
     'Use ordinary game folders and filenames with letters, numbers, dots, spaces, underscores or hyphens.');
   return path;
@@ -259,17 +283,17 @@ export function creatorPath(file, target) {
 
 /** Validate the entire draft without opening any of its files. */
 export function planTre(items) {
-  check(Array.isArray(items) && items.length && items.length <= treLimits.files,
+  checkInput(Array.isArray(items) && items.length && items.length <= treLimits.files,
     'Choose between 1 and 128 loose files.');
   const paths = new Set();
   let namesBytes = 0, tableOffset = HEADER;
   const records = items.map(({ file, path: target }) => {
     const path = creatorPath(file, target);
-    check(!paths.has(path), `More than one file targets ${path}. Give each file a unique path.`);
+    checkInput(!paths.has(path), `More than one file targets ${path}. Give each file a unique path.`);
     paths.add(path);
     namesBytes += path.length + 1;
     tableOffset += file.size;
-    check(tableOffset - HEADER <= treLimits.total, 'Keep the combined file contents at or below 128 MiB.');
+    checkInput(tableOffset - HEADER <= treLimits.total, 'Keep the combined file contents at or below 128 MiB.');
     return { file, path, crc: pathCrc(path) };
   });
   records.sort((a, b) => a.crc - b.crc || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
@@ -335,7 +359,7 @@ async function storedChecksum(bytes, signal) {
 
 /** Create an uncompressed TREE 0005 from explicitly approved, independent files. */
 export async function createTre(items, { approved, onProgress, signal } = {}) {
-  check(approved === true, 'Confirm that you created these files or have permission to package them.');
+  checkInput(approved === true, 'Confirm that you created these files or have permission to package them.');
   const { records, namesBytes, tableOffset, tableBytes } = planTre(items);
   const header = new DataView(new ArrayBuffer(HEADER));
   new Uint8Array(header.buffer).set(encoder.encode('EERT5000'));
@@ -354,7 +378,7 @@ export async function createTre(items, { approved, onProgress, signal } = {}) {
     onProgress?.(i, records.length);
     const bytes = await plainBytes(file);
     const prefix = String.fromCharCode(...bytes.subarray(0, 4));
-    check(prefix !== 'EERT' && prefix !== ' COT' && !prefix.startsWith('MZ'),
+    checkInput(prefix !== 'EERT' && prefix !== ' COT' && !prefix.startsWith('MZ'),
       'An input looks like an archive or program. Choose only loose data files.');
     checksums.set(await storedChecksum(bytes, signal), i * 16);
     parts.push(new Blob([bytes]));

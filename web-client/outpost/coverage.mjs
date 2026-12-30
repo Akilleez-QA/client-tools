@@ -11,7 +11,7 @@ import { sameRealPath } from '../lib/native-cfg-includes.js';
 import { classicSearchPriority, folderNames, LOOSE_NAME, looseFiles, playerArchives, playerSettings } from '../lib/player-archives.js';
 import { parseSharedFileCfg } from '../lib/native-archives.js';
 import { parseSearchEntries } from '../lib/native-loose.js';
-import { readTreIndex } from '../public/outpost/tools/tre-format.mjs';
+import { readTreIndex, TreIndexError } from '../public/outpost/tools/tre-format.mjs';
 
 const MiB = 1024 * 1024;
 const MAX_FILE = 32 * MiB;
@@ -75,6 +75,7 @@ async function candidates(paths, inventory, notes) {
   const roots = rows.filter(row => row.priority !== null).sort((a, b) => b.priority - a.priority);
   if (!roots.length || roots.length > 128) throw Error();
   let records = 0;
+  const failures = new Set();
   for (const row of overrides) {
     matches.get(row.name).push({
       priority: Infinity, container: row, offset: 0, method: 0, size: row.length, stored: row.length,
@@ -85,27 +86,41 @@ async function candidates(paths, inventory, notes) {
     const wanted = paths.filter(path => (matches.get(path)[0]?.priority ?? -1) <= priority);
     if (!wanted.length) break;
     try {
-      if (row.outside) throw Error();
+      if (row.outside) throw new TreIndexError('The index is outside the selected installation.');
       const file = await openAsBlob(row.path);
-      const index = await readTreIndex(file, { onProgress(done, count) {
+      const index = await readTreIndex(file, { markTocDuplicates: true, onProgress(done, count) {
         if (!done) records += count;
-        if (records > 1_500_000) throw Error();
+        if (records > 1_500_000) throw new TreIndexError('The combined index limit is 1,500,000 records.');
       } });
-      if (!index.sorted || (index.format === 'TOC') !== row.name.endsWith('.toc') ||
-          (index.format === 'TOC' && (index.tableCodec || index.namesCodec)) ||
-          formatStamp(lstatSync(row.path, { bigint: true })) !== row.stamp) throw Error();
+      // Both native search nodes support stored and zlib directory blocks.
+      // readTreIndex bounds each block and verifies the exact decoded size.
+      if (!index.sorted) throw new TreIndexError('The index is not in native lookup order.');
+      if ((index.format === 'TOC') !== row.name.endsWith('.toc'))
+        throw new TreIndexError('The index format does not match the file type.');
+      if (formatStamp(lstatSync(row.path, { bigint: true })) !== row.stamp)
+        throw new TreIndexError('The index changed during the check.');
       for (const path of wanted) {
         const entry = index.entries.get(path);
-        // A zero-length TOC entry is skipped. A TREE deletion hides lower mounts.
+        // A zero length or offset in a TOC is skipped. A TREE deletion hides lower mounts.
         if (!entry || entry.marker === 'unavailable') continue;
+        if (entry.marker === 'ambiguous') {
+          matches.get(path).push({ priority, marker: 'ambiguous' });
+          continue;
+        }
         const container = entry.member === null ? row : containers.get(entry.member);
         matches.get(path).push({ ...entry, priority, container, uncertain: !entry.crcValid });
       }
-    } catch {
+    } catch (error) {
       for (const path of wanted) matches.get(path).push({ priority, uncertain: true });
-      notes.add('An archive index is unsupported, outside the installation or unreadable. Affected paths are unconfirmed.');
+      // Filesystem and decoder errors can contain local paths. Report only
+      // bounded format diagnostics and never reveal the selected filenames.
+      const reason = error instanceof TreIndexError ? error.message.slice(0, 140) : 'The index could not be read or decoded.';
+      const type = row.name.endsWith('.toc') ? 'TOC' : 'TRE';
+      failures.add(`${type} at priority ${priority} · ${reason}`);
     }
   }
+  for (const message of [...failures].slice(0, 4)) notes.add(message);
+  if (failures.size > 4) notes.add('Other archive indexes also could not be checked.');
   return matches;
 }
 
@@ -127,6 +142,11 @@ async function inspect(request) {
     for (const [path, hits] of matches) {
       const [first, second] = hits;
       if (!first) { files.push({ path, status: 'missing' }); continue; }
+      if (first.marker === 'ambiguous') {
+        files.push({ path, status: 'ambiguous' });
+        notes.add('A highest-priority TOC lists the same path more than once. Check the archive with your operator.');
+        continue;
+      }
       if (second?.priority === first.priority) {
         files.push({ path, status: 'ambiguous' });
         notes.add('Multiple providers share the highest priority. Resolve the tie and check again.');
