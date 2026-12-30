@@ -1,3 +1,4 @@
+import { hostedLink } from './community.mjs';
 import { readDDS } from '../tools/dds.mjs';
 import { createModelView } from './mesh-view.mjs';
 
@@ -51,9 +52,20 @@ function inventory(ctx, id) {
     <dl>${counts.map(([type, value]) => `<div><dt>${type}</dt><dd>${number(value)}</dd></div>`).join('')}</dl>
   </section>`;
 }
+// The signed feed carries metadata only. A local gallery serves media on
+// its own origin, with no cross-origin requests from the game gateway.
+function galleryLink(ctx, item) {
+  const { state } = ctx;
+  if (state.mode !== 'local' || state.feed?.status !== 'current' ||
+      !/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/outpost\/$/.test(state.communityURL) ||
+      !['127.0.0.1', 'localhost'].includes(location.hostname)) return '';
+  return hostedLink(ctx, 'preview/' + item.id, 'Open local gallery');
+}
+
 export function renderExhibit(ctx, item) {
   const { esc, icon } = ctx;
   const samples = media(ctx,item.id);
+  const gallery = !samples.length && galleryLink(ctx, item);
   const nav = samples.map(({title,poster},i) => `<button type="button" class="pv-sample" data-sample="${i}" aria-pressed="${i===0}">
     ${poster ? `<img alt="" src="${esc(url(poster))}">` : ''}<span>${esc(title)}</span></button>`).join('');
   return `<section class="pv wrap" data-preview>
@@ -95,7 +107,11 @@ export function renderExhibit(ctx, item) {
         <p class="small pv-note" hidden></p>
         <div class="pv-choose" role="group" aria-label="Choose an object">${nav}</div>
       </aside>
-    </div>` : ''}
+    </div>` : gallery ? `<section class="box">
+      <h2>Model comparison</h2>
+      <p>The models and textures stay in your local catalog. Open the gallery to compare them in a separate tab.</p>
+      ${gallery}
+    </section>` : '<p class="callout">This listing has no model files attached here.</p>'}
     ${inventory(ctx,item.id)}
     <div class="pv-copy"><section><h2>About this project</h2><p>${esc(item.description)}</p>
       <p>Other players keep their own visuals. Your galaxy needs no server patch.</p></section>

@@ -49,6 +49,12 @@ Open `http://127.0.0.1:8790/outpost/#preview/terrain-upgrade` using your preview
 
 **Keep this host on loopback.** Never proxy, tunnel or forward the port. The output contains geometry, copied textures, optional posters and a local index. Keep the directory private (`0700`) and files owner-only (`0600`). Repack to a new folder and restart the host to refresh the gallery.
 
+## Open from the Web Client
+
+On the same computer, [connect the Web Client](Hosting.md#connect-a-local-web-client) to the signed catalog using `http://127.0.0.1:8790/outpost/v1/catalog.json` and your public key. Substitute the actual port. Open **Mods**, then **Updates** and check for updates. In **Discover**, choose the preview and select **Open local gallery**. The comparison opens in a separate tab on the gallery host. The gateway receives the listing metadata and never imports its meshes or textures.
+
+If the catalog shows a description without models, check that you started the host with the gallery directory, that its preview ID matches the signed catalog, and that you opened the right port. Public catalogs do not serve these private files.
+
 ## Inspect the result
 
 **Compare** opens with the original on the left and HD on the right. Drag the divider to either edge for a full view. You can also focus the slider and use the arrow keys, Home or End. **Reset** restores the camera and 50/50 split. Drag the object to rotate, scroll to zoom or Shift-drag to pan. **Wireframe** shows the HD triangles. **Texture** lets you inspect each diffuse map. **Normal map** shows the optional HD map separately. Without WebGL 2, the viewer opens the textures.

@@ -92,7 +92,7 @@ export async function initCommunity(ctx) {
 }
 
 // Local imports have no corresponding public listing. Never send their IDs.
-function hostedLink(ctx, path, label) {
+export function hostedLink(ctx, path, label) {
   if (ctx.state.mode !== 'local' || !ctx.state.communityURL) return '';
   let url;
   try { url = new URL(ctx.state.communityURL); } catch { return ''; }
