@@ -4,7 +4,7 @@ Run the commands from `web-client/` with Node.js 24 or newer. The read-only cata
 
 Use a dedicated OS account on the host. Give it read access to the UI and, for signed updates, the catalog and public key. Keep the signing key on a separate machine.
 
-Use a separate local host for a [model comparison](Previews.md) or the [Razor Crest gallery](Galaxy-files.md#explore-the-ship-in-3d). Both galleries can share the same private catalog. The ship viewer uses the Web Client’s pinned Three.js dependency. Never add `--local-previews` or `--local-ship` to a proxied or public instance.
+Use a separate local host for [model comparisons](Previews.md), the [Razor Crest gallery](Galaxy-files.md#explore-the-ship-in-3d) and [HUD captures](Hosting.md#show-hud-captures-locally). They can share one private catalog. The ship viewer uses the Web Client’s pinned Three.js dependency. Never add `--local-previews`, `--local-ship` or `--local-captures` to a proxied or public instance.
 
 ## Browse the bundled catalog
 
@@ -20,7 +20,24 @@ Open `http://127.0.0.1:8790/outpost/`. To choose another port, pass `--port 8791
 | `/outpost/api/state` | The public catalog, release information and an empty library with launch disabled |
 | `/outpost/v1/catalog.json` | Signed update envelope, available only when both startup files are supplied |
 
-The default service accepts GET and HEAD. Neither mode accepts profile writes, mod uploads or signing operations over HTTP. A draft saved in the browser stays on that device. Applying a profile requires the local Web Client.
+The default service accepts GET and HEAD. Neither mode accepts profile writes, mod uploads or signing operations over HTTP. Drafts, [bookmarks and follows](Getting-started.md#keep-track-of-a-listing) stay in the browser. Applying a profile requires the local Web Client.
+
+## Show HUD captures locally
+
+Use separate in-game screenshots with the original HUD and the exact release enabled. Keep the framing comparable. Crop out chat, names and other private details. If the mod was part of a collection, identify that setup in the caption. A collection page can show each component without implying they were all active together.
+
+Set `CAPTURES` to an absolute directory outside the source tree and web roots on a POSIX system. The host account must own the directory (mode `0700`) and each regular file (mode `0600`). Avoid links. Keep full screenshots elsewhere.
+
+1. Save a UTF-8 `captures.json` up to 64 KiB with exactly two fields, `format` set to the number `1` and `items` set to an array of 1 to 36 entries.
+2. Give each entry exactly five fields. Copy `project`, `version` and `feature` from the HUD project's ID, manifest version and one of its `web.hud/1` features. For example, Field Kit includes `numeric-vitals` version `1.0.0` with feature `vitals`. Use each combination once.
+3. For `source`, name the capture source in up to 120 characters. For `description`, explain the visible difference in up to 320 characters. Both need nonempty, single-line plain text without angle brackets, control or formatting characters, or surrounding whitespace.
+4. For the first entry, provide `1-cover.webp` for the scene and `1-original.webp` and `1-enabled.webp` for the paired readout crops. Number subsequent sets from 2 in array order. Use still WebP files up to 2 MiB each and 36 MiB combined.
+
+```sh
+node outpost/host/serve.mjs --local-captures "$CAPTURES"
+```
+
+Open `http://127.0.0.1:8790/outpost/` directly. Check **In the game** on the project page and **See the included mods** on a collection that pins the same version. Only matching releases show the comparison. Restart the host and reload the page after changing the media. Never forward this port. If you also enable community features, use the exact loopback origin including the port.
 
 ## Optional community features
 

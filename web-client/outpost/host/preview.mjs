@@ -1,6 +1,6 @@
 // An opt-in, loopback-only review of owner-supplied display data. A signed
 // catalog can identify a preview but cannot select a directory or any file.
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import {
   closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readSync, realpathSync
 } from 'node:fs';
@@ -92,12 +92,13 @@ function snapshot(path, catalog) {
   const allowed = new Set(catalog.previews?.map(item => item.id));
   const files = new Map();
   let remaining = 192 * MiB, subjects = 0;
-  function include(name, ext, count = 0) {
+  function load(name, ext, count = 0) {
     check(typeof name === 'string' && /^[a-z][a-z0-9-]{0,63}\.(json|dds|webp)$/.test(name) &&
       name !== 'index.json' && name.endsWith('.' + ext));
-    if (files.has(name)) {
-      check(files.get(name).count === count);
-      return;
+    const existing = files.get(name);
+    if (existing) {
+      check(existing.count === count);
+      return existing;
     }
     let bytes = read(join(dir, name), Math.min(remaining, limits[ext]));
     remaining -= bytes.length;
@@ -107,7 +108,9 @@ function snapshot(path, catalog) {
       [12, 16].every(at => bytes.readUInt32LE(at) > 0 && bytes.readUInt32LE(at) <= 4096));
     if (ext === 'webp') check(bytes.length >= 20 && bytes.toString('latin1', 0, 4) === 'RIFF' &&
       bytes.toString('latin1', 8, 12) === 'WEBP' && bytes.readUInt32LE(4) + 8 === bytes.length);
-    files.set(name, { bytes, type: types[ext], count });
+    const resource = { bytes, type: types[ext], count, digest: createHash('sha256').update(bytes).digest() };
+    files.set(name, resource);
+    return resource;
   }
   for (const preview of index.previews) {
     fields(preview, ['id', 'subjects'], ['inventory']);
@@ -122,6 +125,14 @@ function snapshot(path, catalog) {
     }
     check(allowed.delete(preview.id) && Array.isArray(preview.subjects) && preview.subjects.length &&
       (subjects += preview.subjects.length) <= 12, 'Match the catalog preview IDs and choose up to 12 subjects.');
+    // Hash the served bytes once per file, then compose a fixed-width digest
+    // for this preview in subject and slot order. Nothing is written to disk.
+    const revision = createHash('sha256');
+    function include(name, ext, count) {
+      const resource = load(name, ext, count);
+      revision.update(resource.digest);
+      return resource.bytes;
+    }
     const ids = new Set();
     for (const row of preview.subjects) {
       fields(row, ['id', 'title', 'parts', 'referenceParts', 'hd', 'originals'], ['normal', 'poster', 'note', 'camera']);
@@ -136,26 +147,34 @@ function snapshot(path, catalog) {
       check(Array.isArray(row.originals) && row.originals.length && row.originals.length <= 8);
       include(row.parts, 'json', 1);
       include(row.referenceParts, 'json', row.originals.length);
-      include(row.hd, 'dds');
-      for (const name of row.originals) include(name, 'dds');
+      // Each diffuse slot is decoded separately, even for a repeated file.
+      let texels = 0;
+      for (const name of [row.hd, ...row.originals]) {
+        const dds = include(name, 'dds');
+        texels += dds.readUInt32LE(12) * dds.readUInt32LE(16);
+        check(texels <= 32 * MiB, 'Choose smaller diffuse textures for this pair.');
+      }
       if (Object.hasOwn(row, 'normal')) include(row.normal, 'dds');
       if (Object.hasOwn(row, 'poster')) include(row.poster, 'webp');
     }
+    preview.contentRevision = revision.digest('hex');
   }
   return { info: index.previews, files };
 }
 
 export { read as readPrivate, privateDirectory as privateDir };
 
-// Accept only memory-backed files already validated by the ship reader.
-// A gallery can run by itself or alongside the comparison gallery.
-export function readPreviews(path, catalog, ship) {
+// Ship and HUD galleries supply validated, memory-backed files. All three
+// galleries share the same loopback, origin and per-process cookie checks.
+export function readPreviews(path, catalog, ...galleries) {
   let media;
   try {
     media = path ? snapshot(path, catalog) : { info: [], files: new Map() };
-    for (const [file, resource] of ship?.files ?? []) {
-      check(!media.files.has(file), 'Choose different names for the ship and comparison gallery files.');
-      media.files.set(file, resource);
+    for (const gallery of galleries) {
+      for (const [file, resource] of gallery?.files ?? []) {
+        check(!media.files.has(file), 'Choose distinct filenames across the local galleries.');
+        media.files.set(file, resource);
+      }
     }
   }
   catch (error) {

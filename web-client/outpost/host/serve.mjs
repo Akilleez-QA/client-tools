@@ -2,6 +2,7 @@
 import { createServer } from 'node:http';
 import { readPlayer } from './player.mjs';
 import { readPreviews } from './preview.mjs';
+import { readCaptures } from './captures.mjs';
 import { openCommunity } from './community.mjs';
 import { resolve } from 'node:path';
 import { readFile } from 'node:fs/promises';
@@ -15,7 +16,8 @@ const HOST = '127.0.0.1';
 const usage = `node outpost/host/serve.mjs [--port 8790] [--catalog SIGNED.json --public-key PUBLIC.pem]
   [--community DATABASE --origin ORIGIN [--player-files DIRECTORY]] [--local-previews DIRECTORY]
   [--local-ship KIT [--ship-props DIRECTORY] [--ship-posters DIRECTORY]]
-Local previews and ship galleries are private to this computer.
+  [--local-captures DIRECTORY]
+Local previews, ship galleries and HUD captures are private to this computer.
 Never forward their port or expose it through a proxy.`;
 
 async function shipGallery(opts, catalog) {
@@ -60,11 +62,14 @@ async function snapshot(opts) {
     throw new Error('Enable community hosting to serve a reviewed player package.');
   const player = opts['player-files'] ? await readPlayer(opts['player-files'], catalog) : null;
   const ship = await shipGallery(opts, catalog);
-  const previews = opts['local-previews'] || ship ? readPreviews(opts['local-previews'], catalog, ship) : null;
+  const captures = opts['local-captures'] ? readCaptures(opts['local-captures'], catalog) : null;
+  const previews = opts['local-previews'] || ship || captures
+    ? readPreviews(opts['local-previews'], catalog, ship, captures) : null;
   const state = {
     ...(player && { player: player.info }),
     ...(previews && { localPreviews: previews.info }),
     ...(ship && { localShip: ship.info }),
+    ...(captures && { localCaptures: captures.info }),
     mode: 'catalog', community: !!opts.community, catalog, profiles: [], selected: '', localIds: [], localCollectionIds: [],
     saved: [], following: [], seen: { projects: [], collections: [] }, clientVersion: pkg.version,
     feed: {
@@ -123,12 +128,13 @@ async function handle(req, res, data) {
 async function main(args) {
   if (args.length === 1 && ['--help', '-h'].includes(args[0])) return console.log(usage);
   const opts = parseHostOptions(args, ['port', 'catalog', 'public-key', 'community', 'origin', 'player-files',
-    'local-previews', 'local-ship', 'ship-props', 'ship-posters']);
+    'local-previews', 'local-ship', 'ship-props', 'ship-posters', 'local-captures']);
   const port = opts.port ?? '8790';
   if (!/^[1-9]\d{0,4}$/.test(port) || Number(port) > 65535)
     throw new Error('Use a port from 1 to 65535.');
   if (Boolean(opts.community) !== Boolean(opts.origin)) throw new Error(usage);
-  if ((opts['local-previews'] || opts['local-ship']) && opts.origin && opts.origin !== `http://${HOST}:${port}`)
+  const privateMedia = opts['local-previews'] || opts['local-ship'] || opts['local-captures'];
+  if (privateMedia && opts.origin && opts.origin !== `http://${HOST}:${port}`)
     throw new Error('Local preview media requires the direct loopback origin. Disable all forwarding.');
   if (opts.origin?.startsWith('http:') && opts.origin !== `http://${HOST}:${port}`)
     throw new Error('The loopback community origin must match the host and port.');
