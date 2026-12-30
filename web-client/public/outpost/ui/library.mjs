@@ -1,5 +1,9 @@
 import { compareVersions, validateCollectionExport, validateProfile, validateProject } from '../model.mjs';
 import { resolveProfile } from '../resolve.mjs';
+import { browserNotice } from './browser-shelf.mjs';
+import { captureCover } from './captures.mjs';
+import { previewCover } from './preview.mjs';
+import { bindShipPosters, shipPoster } from './ship.mjs';
 import {
   bindPaintingThumbnails, hudInfo, hudLabels, isPainting, paintingLabel, paintingThumbnail, showPaintingPreview
 } from './catalog.mjs';
@@ -658,6 +662,103 @@ function confirmRemoval(page, label, message, action) {
     () => resolve(dialog.returnValue === 'confirm'), { once: true }));
 }
 
+function browserCover(ctx, row) {
+  const { kind, item, manifest } = row;
+  if (kind === 'preview') return previewCover(ctx, item);
+  if (isPainting(manifest)) return paintingThumbnail(ctx, manifest);
+  const picture = kind === 'feature' ? shipPoster(ctx, item) : captureCover(ctx, kind, item, false);
+  return picture || `<img loading="lazy" src="${ctx.esc(ctx.art(item.art))}" alt="">`;
+}
+
+function browserCard(ctx, key, following) {
+  const { shelf, state, esc, icon } = ctx;
+  const row = shelf.listings.get(key);
+  const label = row?.item.title || key;
+  const change = shelf.changes.get(key);
+  const action = (follow, remove) => {
+    const on = state[follow ? 'following' : 'saved'].includes(key);
+    const verb = follow ? on ? 'Unfollow' : 'Follow' : on ? 'Remove from saved' : 'Save';
+    const caption = remove || !on ? verb : follow ? 'Following' : 'Saved';
+    return `<button type="button" class="smallbtn lib-shelf-action ${follow && on && !remove ? 'following' : 'soft'}"
+      data-${follow ? 'follow' : 'bookmark'}="${esc(key)}"${remove ? ' data-remove' : ''}
+      aria-label="${verb} · ${esc(label)}" aria-pressed="${on}">
+      ${icon(remove ? 'close' : follow ? on ? 'check' : 'plus' : 'save')}${caption}</button>`;
+  };
+  return `<article class="tile catalog-tile wrap lib-browser-card">
+    ${row ? `<div class="photo">${browserCover(ctx, row)}
+      <span class="tag">${esc(row.label)}</span></div>` : ''}
+    <div class="detail">
+      ${change ? `<span class="badge yellow">${esc(change)}</span>` : ''}
+      ${row ? `<h3><a href="#${esc(key)}">${esc(label)}</a></h3>
+        <small>By ${esc(row.item.by)}</small><p>${esc(change ? row.notes : row.item.description)}</p>`
+        : `<h3>${esc(label)}</h3><p>This listing is missing from the current catalog.</p>`}
+      <div class="card-bottom">
+        ${row ? action(!following, false) : ''}
+        ${action(following, true)}
+      </div>
+    </div>
+  </article>`;
+}
+
+export function followedUpdates(ctx) {
+  const { esc, shelf, link, state, icon } = ctx;
+  const changed = state.following.filter(key => shelf.changes.has(key));
+  return `<section class="box lib-followed">
+    <div class="pair full">
+      <h2>Following${changed.length ? ' · ' + changed.length + ' changed' : ''}</h2>
+      ${link('library/following', 'View all · ' + state.following.length, 'smallbtn soft')}
+    </div>
+    ${changed.length ? `<div class="list">${changed.map(key => {
+      const row = shelf.listings.get(key);
+      return `<article class="rowEntry wrap">
+        ${row ? `<div class="photo">${browserCover(ctx, row)}</div>` : ''}
+        <div class="info flex">
+          <span class="badge yellow">${esc(shelf.changes.get(key))}</span>
+          ${row ? `<h3><a class="featureTitle" href="#${esc(key)}">${esc(row.item.title)}</a></h3>
+            <p>${esc(row.notes)}</p>` : `<h3>${esc(key)}</h3><p>This listing is unavailable.</p>`}
+        </div>
+        <button type="button" class="smallbtn soft" data-acknowledge="${esc(key)}"
+          aria-label="Mark as read · ${esc(row?.item.title || key)}">${icon('check')}Mark as read</button>
+      </article>`;
+    }).join('')}</div>` : state.following.length ? '<p>No changes to the listings you follow in this catalog.</p>'
+      : `<p>Follow a listing to see new versions, collection revisions and preview changes here.</p>
+        ${link('discover', 'Find mods', 'btn primary')}`}
+  </section>`;
+}
+
+function browserLibrary(ctx) {
+  const { state, route, icon, link, shelf } = ctx;
+  const following = route === 'library/following';
+  const keys = following ? state.following : state.saved;
+  const tab = (path, active, label) =>
+    `<a class="chip${active ? ' on' : ''}" href="#library/${path}"${active ? ' aria-current="page"' : ''}>${label}</a>`;
+  return `<div class="lib-page wrap">
+    <header class="lead">
+      <div class="pair full">
+        <h1>My library</h1>
+        <div class="actions">
+          <a class="btn soft" href="#open">${icon('download')} Open a setup</a>
+          <a class="btn${shelf.changes.size ? ' primary' : ''}" href="#updates">${icon('refresh')}
+            ${shelf.changes.size ? 'Changes · ' + shelf.changes.size : 'Updates'}</a>
+        </div>
+      </div>
+      <p>Saved and followed listings stay in this browser. Open Mods in your Web Client to manage profiles and play.</p>
+      ${browserNotice(ctx)}
+      <nav class="filters lib-tabs" aria-label="My library">
+        ${tab('saved', !following, 'Saved · ' + state.saved.length)}
+        ${tab('following', following, 'Following · ' + state.following.length)}
+      </nav>
+    </header>
+    ${keys.length ? `<div class="cards lib-browser-grid">${keys.map(key => browserCard(ctx, key, following)).join('')}</div>`
+      : `<section class="box topGap">
+        <h2>${following ? 'Follow your favorite mods' : 'Save a mod for later'}</h2>
+        <p>${following ? 'Select Follow on a listing to track new releases and changes in Updates.'
+          : 'Choose Save on a mod, preview or collection to keep it here.'}</p>
+        <div class="actions">${link('discover', 'Browse mods', 'btn primary')}${link('collections', 'Explore collections')}</div>
+      </section>`}
+  </div>`;
+}
+
 function shelf(ctx, tab) {
   const { state, esc, art } = ctx;
   const following = tab === 'following';
@@ -673,7 +774,7 @@ function shelf(ctx, tab) {
       const latest = entry?.releases?.reduce((a, b) =>
         compareVersions(a.manifest.version, b.manifest.version) > 0 ? a : b).manifest;
       const version = latest ? 'v' + latest.version : entry?.revisions
-        ? 'Revision ' + Math.max(...entry.revisions.map(pin => pin.revision)) : entry.delivery ? 'Client files and server kit' : 'Source project';
+        ? 'Revision ' + Math.max(...entry.revisions.map(pin => pin.revision)) : entry?.delivery ? 'Client files and server kit' : 'Source project';
       return `<article class="tile catalog-tile">
         ${entry ? `<div class="photo">${isPainting(latest) ? paintingThumbnail(ctx, latest)
           : `<img loading="lazy" src="${esc(art(entry.art))}" alt="">`}</div>` : ''}
@@ -681,8 +782,8 @@ function shelf(ctx, tab) {
           ${entry ? `<h3><a href="#${esc(key)}">${esc(entry.title)}</a></h3>
             <small>By ${esc(entry.by)} · ${esc(version)}</small><p>${esc(entry.description)}</p>`
             : `<h3>${esc(key)}</h3><p>This listing is unavailable.</p>`}
-          ${state.mode === 'local' ? `<div class="card-bottom"><button class="smallbtn soft lib-shelf-action"
-            data-lib-action="${following ? 'follow' : 'bookmark'}" value="${esc(key)}"
+          ${state.mode === 'local' ? `<div class="card-bottom"><button type="button" class="smallbtn soft lib-shelf-action"
+            data-${following ? 'follow' : 'bookmark'}="${esc(key)}" data-remove aria-pressed="true"
             aria-label="${label} · ${esc(entry?.title ?? key)}">${label}</button></div>` : ''}
         </div>
       </article>`;
@@ -691,6 +792,7 @@ function shelf(ctx, tab) {
 }
 
 export function renderLibrary(ctx) {
+  if (ctx.shelf) return browserLibrary(ctx);
   const { state, icon, route, link } = ctx;
   const local = state.mode === 'local';
   const tab = route.split('/')[1];
@@ -778,6 +880,7 @@ function editDraft(ctx, control) {
 
 export function bindLibrary(ctx) {
   bindPaintingThumbnails(ctx);
+  if (ctx.shelf) bindShipPosters(ctx);
   if (ctx.state.mode !== 'local') return;
   const { root } = ctx;
   const page = root.querySelector('.lib-page');
@@ -845,7 +948,6 @@ export function bindLibrary(ctx) {
           'Forget previous')) return;
       } else if (action === 'select' || action === 'remove') payload = { id };
       else if (action === 'restore') payload = { binding: state.boot.binding };
-      else if (action === 'bookmark' || action === 'follow') payload = { key: id };
       else if (action !== 'disable' && action !== 'cancel') return;
 
       if (!root.contains(page)) return;
@@ -870,9 +972,7 @@ export function bindLibrary(ctx) {
         removeImport: 'Removed the local import.',
         forgetPrevious: `Forgot the previous ${webMode(state.boot)} setup.`,
         cancel: ctx.state.boot.restartRequired
-          ? 'Pending change canceled. Restart the gateway after all sessions end.' : 'Pending change canceled.',
-        bookmark: 'Removed from saved.',
-        follow: 'Unfollowed.'
+          ? 'Pending change canceled. Restart the gateway after all sessions end.' : 'Pending change canceled.'
       };
       if (notices[action]) ctx.notify(notices[action]);
     } catch (reason) {

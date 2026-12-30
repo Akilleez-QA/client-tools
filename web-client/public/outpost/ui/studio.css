@@ -45,3 +45,24 @@
   .os-tool>.i{display:none}
   .os-tool{grid-template-columns:auto 1fr}
 }
+
+.os-workshop {
+  display:grid;
+  grid-template-columns:minmax(215px,31%) minmax(0,1fr);
+  align-items:center;
+  border:1px solid var(--line);
+  background:var(--p);
+  border-radius:14px;
+  overflow:hidden;
+  margin-top:19px;
+}
+.os-workshop>img{width:100%;height:100%;min-height:175px;max-height:250px;object-fit:contain;background:radial-gradient(ellipse at center,#304b65,#101b2b)}
+.os-workshop>div{padding:clamp(18px,2.2vw,32px)}
+.os-workshop .os-type{display:flex;gap:8px;align-items:center}
+.os-workshop h2{margin:7px 0}
+.os-workshop p{color:var(--muted);max-width:62ch}
+.os-workshop .actions{margin-top:16px}
+@media(max-width:690px){
+  .os-workshop{grid-template-columns:minmax(0,1fr)}
+  .os-workshop>img{height:176px}
+}

@@ -12,9 +12,11 @@
   overflow: hidden;
 }
 .collection-tile .card-bottom { border-top: 1px solid var(--line); padding-top: 10px; flex-wrap: wrap }
-.collection-tile .tool { color: var(--gold) }
-.collection-open { display: inline-flex; align-items: center; gap: 6px; color: var(--gold); font-weight: 600 }
-.collection-open .i { width: 16px; height: 16px }
+.collection-tile .tool[aria-pressed=true], .collection-page [data-bookmark][aria-pressed=true] {
+  color: var(--gold);
+  background: #342a20;
+  border-color: #5c4931;
+}
 .collection-tile:focus-within { border-color: var(--teal) }
 .collection-actions .box { height: 100% }
 .collection-aside {
@@ -142,6 +144,38 @@
 .collection-plan { background: linear-gradient(145deg, #192b38, var(--p) 55%) }
 .collection-plan .field select { width: 100% }
 .collection-plan .callout { width: 100% }
+.collection-export { gap: 14px; scroll-margin-top: 14px }
+.collection-export .column { gap: 8px }
+.collection-export .btn { padding: 9px 10px; text-align: center }
+.collection-export details p { margin-top: 10px }
+.collection-selection .pair { gap: 8px }
+.collection-selection h2 { font-size: 21px }
+.collection-selection > .small { display: block; margin-top: 6px }
+.collection-selection #collection-show-extras { display: inline-flex; align-items: center; gap: 6px }
+.collection-selection #collection-show-extras .i { width: 14px; height: 14px }
+.collection-selection > p { margin-top: 14px }
+.collection-selection ul { list-style: none; margin: 12px 0 0; padding: 0 }
+.collection-selection li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  border-top: 1px solid var(--line);
+  padding-block: 9px;
+}
+.collection-selection li:last-child { padding-bottom: 0 }
+.collection-selection li a {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.collection-selection li .i { color: var(--teal); width: 15px; height: 15px; align-self: center }
+.collection-selection li a:hover { color: var(--gold); text-decoration: underline }
+.collection-selection li small { margin-left: auto; font-variant-numeric: tabular-nums }
 #collection-download[aria-busy="true"] { cursor: progress }
 
 @media (min-width: 1024px) and (min-height: 920px) {
@@ -153,6 +187,12 @@
 }
 @media (max-width: 945px) {
   .cards.three.collection-shelf { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+}
+@media (max-width: 775px) {
+  .collection-page { gap: 16px }
+  .collection-page > .stack { display: contents }
+  .collection-page .collection-release { order: 1 }
+  .collection-selection #collection-show-extras .i { transform: rotate(180deg) }
 }
 @media (max-width: 660px) {
   .cards.three.collection-shelf { grid-template-columns: 1fr }

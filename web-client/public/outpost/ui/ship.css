@@ -64,9 +64,8 @@ html:has(.ship.is-expanded){overflow:hidden}
 .ship .ship-comparison input{position:absolute;bottom:0;margin:0;left:-10px;opacity:0;width:calc(100% + 20px);height:24px;max-width:none;pointer-events:auto;touch-action:none;cursor:ew-resize}
 .ship-comparison:not([hidden])~.ship-zoom{bottom:24px}
 .ship-textures{display:grid;grid-template-columns:minmax(0,1fr) clamp(275px,27%,350px);background:#0b1520}
-.ship-map{position:relative;min-height:0;background:#0c1521;overflow:hidden}
-.ship-map canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
-.ship-picker{padding:18px 20px;background:#172636;border-left:1px solid var(--rim);overflow-y:auto}
+.ship-map{position:relative;min-width:0;min-height:0;background:#0c1521;overflow:hidden}
+.ship-picker{min-width:0;min-height:0;padding:18px 20px;background:#172636;border-left:1px solid var(--rim);overflow-y:auto}
 .ship-swatches{display:grid;gap:5px;margin:12px 0}
 .ship .ship-swatches button{justify-content:start;text-align:left;gap:10px;padding:6px 10px}
 .ship-swatches canvas{width:40px;height:31px;object-fit:cover;border-radius:5px;box-shadow:0 0 0 1px #ffffff26;flex:none}
@@ -86,6 +85,7 @@ html:has(.ship.is-expanded){overflow:hidden}
   .hero:has(.ship-cover){background:radial-gradient(ellipse at 50% 23%,#385169,#142533 65%)}
   .hero:has(.ship-cover) .shade{background:linear-gradient(0deg,#0c1724 35%,transparent 72%)}
   .hero:has(.ship-cover) .hero-content{padding:188px 22px 26px;width:100%;gap:10px}
+  .hero:has(.ship-cover):has(.hero-pips) .hero-content{padding-bottom:64px;max-width:none}
   .hero:has(.ship-cover) p{max-width:56ch}
 }
 @media(min-width:946px) and (max-height:840px) {
@@ -105,8 +105,8 @@ html:has(.ship.is-expanded){overflow:hidden}
   .ship-options button{padding:7px 9px}
   .ship-options .ship-detail span{display:none}
   .ship-stats{padding-inline:5px}
-  .ship[data-zone=textures] .ship-stage{min-height:680px}
-  .ship-textures{grid-template-columns:1fr;grid-template-rows:minmax(220px,1fr) auto}
+  .ship[data-zone=textures] .ship-stage{min-height:768px}
+  .ship-textures{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(320px,1fr) minmax(0,374px)}
   .ship-picker{padding:12px}
   .ship-swatches{grid-template-columns:1fr 1fr;gap:2px}
   .ship .ship-swatches button{padding:4px 6px;font-size:13px}
@@ -114,8 +114,11 @@ html:has(.ship.is-expanded){overflow:hidden}
 @media(max-width:660px) {
   .ship-heading{margin-bottom:12px}
   .ship-bar{position:relative;justify-content:flex-start}
+  .ship-tabs{margin-right:42px}
   .ship-bar [data-expand]{position:absolute;right:10px;top:14px}
   .ship-options{flex-wrap:wrap}
+  .ship-options:has(.ship-detail:not([hidden])){gap:2px}
+  .ship-options [data-wire]{padding-inline:5px}
   .ship button,.ship select{font-size:13px}
   .ship .ship-tabs button,.ship .ship-angles button{padding:6px 9px}
   .ship .ship-angles{gap:2px}
@@ -135,5 +138,19 @@ html:has(.ship.is-expanded){overflow:hidden}
   .ship.is-expanded .ship-bar,.ship.is-expanded .ship-deck{padding:5px 9px}
   .ship.is-expanded .ship-stats,.ship.is-expanded .ship-hint{display:none}
   .ship.is-expanded [data-expand]{top:8px}
-  .ship.is-expanded .ship-textures{grid-template-columns:1fr 230px;grid-template-rows:1fr}
+  .ship.is-expanded[data-zone=textures] .ship-stage{min-height:260px}
+  .ship.is-expanded .ship-textures{grid-template-columns:minmax(0,1fr) 230px;grid-template-rows:1fr}
+}
+
+.ship-readout{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.ship button[data-pick]{color:var(--teal);border:1px solid var(--rim);font-size:13px}
+.ship button[data-pick][aria-pressed=true]{background:var(--teal);color:#0b1f23}
+.ship button[data-back-model]{color:var(--teal)}
+.ship.is-picking .ship-scene{cursor:crosshair}
+.ship.is-picking .ship-comparison :is(input,.ship-seam){pointer-events:none;visibility:hidden}
+.ship-pick-help{position:absolute;z-index:3;top:12px;left:50%;transform:translateX(-50%);border-radius:9px;background:#071522e8;color:#e1fff7;font-size:14px;text-align:center;pointer-events:none;padding:9px 14px;width:max-content;max-width:94%}
+@media(max-width:660px){
+  .ship-readout{gap:8px;justify-content:space-between;width:100%}
+  .ship-readout .ship-stats{font-size:12px;padding-inline:0}
+  .ship-pick-help{padding:6px 10px;font-size:13px}
 }

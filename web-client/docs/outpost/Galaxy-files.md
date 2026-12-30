@@ -27,7 +27,21 @@ The file check runs locally. JAFFM Outpost never installs files or changes the s
 
 Open the [Razor Crest](#feature/razor-crest-pob) on a private gallery host. Choose **Exterior** to orbit the ship. Drag to rotate, scroll to zoom and Shift-drag to pan. Choose **Compare detail** to slide between Old Flurry’s distant and near meshes, or **Wireframe** to see individual triangles.
 
-**Interior** starts at the ramp. Drag to look around. Use W, A, S and D or the on-screen arrows to walk. **Deck plan** shows your heading, with the cockpit at the top and the ramp in gold. Jump to a viewpoint below the scene. **Reset** restores that viewpoint. The arrow keys turn the camera, plus and minus zoom, and Escape closes the expanded view. **Textures** opens the original DDS maps and their smaller mip levels.
+**Interior** starts at the ramp. Drag to look around. Use W, A, S and D or the on-screen arrows to walk. **Deck plan** shows your heading, with the cockpit at the top and the ramp in gold. Jump to a viewpoint below the scene. **Reset** restores that viewpoint. The arrow keys turn the camera, plus and minus zoom, and Escape closes the expanded view.
+
+**Copy view link** reopens the selected viewpoint or texture on this computer while the gallery is running. Choose **Cockpit** or **Pilot seat** before copying to return directly there. Without the chair, the button reads **Pilot view**. The link leaves out any walking or camera adjustments you made afterward.
+
+### Try a repaint
+
+1. Choose **Tools → Pick a surface** on the private gallery host, or **Pick texture** below the 3D model. Select a panel or press Enter to pick the center. Escape cancels. A gold ring marks the selected point on its map. **Back to model** returns to the same camera.
+2. You can also choose **Textures** and select **Hull**, **Collar**, **Recess**, **Interior panels** or **Console**. Use [UVs and mip levels](Previews.md#inspect-a-texture) to check edges. The chair and terminal belong to the player’s client and are read-only.
+3. Choose **UV guide** for a transparent PNG of the mesh lines. Use it as a layer above your own artwork. The guide uses the full map size even when you inspect a smaller mip. A different hull detail setting can change the lines.
+4. Hide the guide and flatten the artwork onto an opaque background. Choose **Try a repaint** and open your PNG or legacy 2D DDS. Outpost compresses a PNG to BC1 with a full mip chain. It previews those compressed pixels. Choose **Save DDS** while **Mine** is selected to keep the conversion. The [texture editor](Textures.md) also works with DDS files.
+5. Return to **Exterior** or **Interior**. Compare **Original** and **Mine** from the same angle. **Clear** restores the original. A new repaint replaces the previous one, even on another map.
+
+Match the original dimensions and panel layout for the simplest fit. Files must be at most 24 MiB and square. Use a power of two from 16 to 2,048 pixels per side, between one quarter and four times the original width. A DDS can include just the top level or all levels down to 1 × 1.
+
+Repainting requires WebGL 2. Your file stays in this tab and clears on navigation or reload. Copied links, the kit and your game installation remain unchanged. The original [Old Flurry terms](https://github.com/edgewoodnm/razor-crest-pob/blob/d0996909896ddf5542f1d34ff33abd7d4c024f27/LICENSE) apply to modified kit assets.
 
 ### Start a private gallery
 

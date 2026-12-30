@@ -206,11 +206,13 @@ export function createShipView(canvas, info, { models, textures }, signal, onMov
     failure('The graphics context was interrupted. Reload the viewer to reconnect.');
   }, { signal });
 
-  const surfaces = new Map(), images = new Map(), wires = [];
+  const surfaces = new Map(), images = new Map(), bindings = new Map(), wires = [];
+  const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const rigs = [lightRig(info.lights, false), lightRig(info.lights, true)];
   const outline = keep(new T.MeshBasicMaterial({
     color:0x86eacd, wireframe:true, transparent:true, opacity:.67, depthWrite:false
   }));
+  const maps = new WeakMap();
   function makeGroup(mesh, interior) {
     const group = new T.Group();
     for (const part of mesh.parts) {
@@ -218,26 +220,71 @@ export function createShipView(canvas, info, { models, textures }, signal, onMov
       if (!surfaces.has(key)) {
         const def = info.materials[part.material];
         if (!images.has(def.map)) {
-          const value = atlas(textures.get(def.map), Math.min(8,renderer.capabilities.getMaxAnisotropy()));
-          images.set(def.map, keep(value));
+          images.set(def.map, keep(atlas(textures.get(def.map), anisotropy)));
+          bindings.set(def.map, []);
         }
-        surfaces.set(key, keep(surface(def, images.get(def.map), rigs[Number(interior)], interior)));
+        const shader = keep(surface(def, images.get(def.map), rigs[Number(interior)], interior));
+        bindings.get(def.map).push(shader.uniforms.atlas);
+        surfaces.set(key, shader);
       }
       const geo = keep(geometry(part)), overlay = new T.Mesh(geo, outline);
       overlay.visible = false;
       overlay.renderOrder = 1;
       wires.push(overlay);
-      group.add(new T.Mesh(geo, surfaces.get(key)), overlay);
+      const body = new T.Mesh(geo, surfaces.get(key));
+      maps.set(body, info.materials[part.material].map);
+      group.add(body, overlay);
     }
     scene.add(group);
     return group;
   }
   const near = makeGroup(models.near, false), far = makeGroup(models.far, false);
-  makeGroup(models.cabin, true);
+  const interior = makeGroup(models.cabin, true);
   new T.Box3().setFromObject(near).getCenter(focus);
   const fit = frameHull(near, focus);
   renderer.setClearColor(0x000000, 0);
   renderer.autoClear = false;
+
+  // One atlas can drive several materials and both hull meshes. Keep the
+  // original loaded so comparing a repaint only swaps sampler references.
+  let replacement;
+  function repaint(file, image, mine) {
+    if (signal.aborted || broken) return;
+    if (image && !bindings.has(file)) throw Error('Choose a texture used on this ship.');
+    if (replacement?.image !== image || replacement?.file !== file) {
+      const next = image && { file, image, map: keep(atlas(image, anisotropy)) };
+      if (replacement) {
+        for (const slot of bindings.get(replacement.file)) slot.value = images.get(replacement.file);
+        resources.delete(replacement.map);
+        replacement.map.dispose();
+      }
+      replacement = next;
+    }
+    if (replacement) {
+      const map = mine ? replacement.map : images.get(file);
+      for (const slot of bindings.get(file)) slot.value = map;
+    }
+    request();
+  }
+
+  // Cast only on request. Exclude wire overlays, include the cabin seen
+  // through open panels, and choose the actual side of the LOD comparison.
+  function surfaceAt(x, y) {
+    if (!visible || broken || signal.aborted || !width || !height) return;
+    const low = !cabin && (detail === 'far' || (detail === 'compare' && x < split));
+    const ray = new T.Raycaster();
+    ray.setFromCamera(new T.Vector2(x * 2 - 1, 1 - y * 2), camera);
+    ray.near = camera.near;
+    ray.far = camera.far;
+    const parts = [...(low ? far : near).children, ...interior.children].filter(mesh=>maps.has(mesh));
+    const hit = ray.intersectObjects(parts, false)[0];
+    if (!hit?.uv) return;
+    // Repeat in texture space after interpolation, just like the atlas sampler.
+    return {
+      file: maps.get(hit.object), low,
+      uv: [hit.uv.x - Math.floor(hit.uv.x), hit.uv.y - Math.floor(hit.uv.y)]
+    };
+  }
 
   function orient() {
     camera.aspect = width/height;
@@ -339,7 +386,7 @@ export function createShipView(canvas, info, { models, textures }, signal, onMov
       draw(1000, 600);
       return broken ? '' : canvas.toDataURL('image/png');
     },
-    visit, enter, inside: () => cabin,
+    visit, enter, repaint, surfaceAt, inside: () => cabin,
     show(value) { visible = value; request(); },
     detail(value, fraction) { detail = value; split = fraction; request(); },
     wireframe(value) { for (const mesh of wires) mesh.visible = value; request(); },

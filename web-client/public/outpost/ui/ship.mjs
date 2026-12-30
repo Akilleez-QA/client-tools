@@ -1,5 +1,8 @@
 import { readDDS } from '../tools/dds.mjs';
 import { cabinObstacles } from './cabin-floor.mjs';
+import { bindShipRepaint, paintableZone } from './ship-repaint.mjs';
+import { createMapInspector } from './map-inspector.mjs';
+import { setViewQuery, copyViewLink } from './view-link.mjs';
 import { bindShipInput } from './ship-input.mjs';
 
 const exterior = [['bow','Front'],['side','Side'],['stern','Engines'],['top','Top'],['belly','Underside']];
@@ -11,7 +14,7 @@ const modes = [['exterior','Exterior'],['interior','Interior'],['textures','Text
 const tips = {
   exterior: 'Drag to orbit · Scroll to zoom · Shift-drag to pan',
   interior: 'Drag to look around · Move with WASD or the direction pad · Scroll to zoom',
-  textures: 'Select a texture to inspect its original pixels and mip levels.'
+  textures: 'Scroll to zoom · Drag to pan · Select UVs to see the mesh on the texture'
 };
 const url = key => 'preview-media/' + encodeURIComponent(key);
 const count = value => value.toLocaleString('en-US');
@@ -82,6 +85,8 @@ export function shipInspector(ctx, feature) {
         </label>
         <button type="button" data-plan aria-pressed="false" hidden>${icon('layers')} Deck plan</button>
         <button type="button" data-wire aria-pressed="false">${icon('grid')} Wireframe</button>
+        <button type="button" data-back-model hidden>${icon('back')} <span>Back to model</span></button>
+        <button type="button" data-view-link aria-label="Copy view link" title="Copy a link to this viewpoint or texture. Repaints stay private." disabled>${icon('link')}</button>
         <button type="button" data-expand aria-label="Expand viewer" title="Expand viewer" aria-pressed="false">
           <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></svg>
         </button>
@@ -90,6 +95,7 @@ export function shipInspector(ctx, feature) {
     <div class="ship-stage">
       <canvas class="ship-scene" tabindex="0" aria-label="Interactive ship model. Drag or use arrow keys to turn. Plus and minus zoom. Home resets the camera. Move inside with WASD." hidden></canvas>
       <img class="ship-still" alt="" ${poster ? `src="${esc(url(poster))}"` : 'hidden'}>
+      <div class="ship-pick-help" role="status" hidden></div>
       <div class="ship-load" role="status">Loading the ship…</div>
       <div class="ship-comparison" hidden>
         <span>Low detail</span><span>High detail</span>
@@ -109,19 +115,31 @@ export function shipInspector(ctx, feature) {
         <button type="button" data-step="home">Reset</button>
       </div>
       <div class="ship-textures" hidden>
-        <div class="ship-map"><canvas role="img"></canvas></div>
+        <div class="ship-map"></div>
         <div class="ship-picker">
           <div class="eyebrow">Texture maps</div>
           <div class="ship-swatches" role="group" aria-label="Choose a texture"></div>
           <p class="ship-map-info"></p>
-          <label>Mip level <select aria-label="Mip level"></select></label>
+          <div data-repaint-picker hidden></div>
+          <div class="ship-guide" hidden>
+            <button type="button" data-uv-guide>${icon('download')} UV guide <small>PNG</small></button>
+            <span role="status" data-uv-info></span>
+          </div>
         </div>
       </div>
     </div>
     <div class="ship-deck">
       <div class="ship-angles" role="group" aria-label="Exterior viewpoints">${buttons(exterior,'camera')}</div>
       <div class="ship-angles" role="group" aria-label="Interior viewpoints" hidden>${buttons(interior(info.props),'camera')}</div>
-      <span class="ship-stats"></span>
+      <div data-repaint-view hidden></div>
+      <div class="ship-readout">
+        <button data-pick type="button" aria-pressed="false" title="Pick a surface to locate it on the texture" hidden>
+          <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <circle cx="12" cy="12" r="8"/><path d="M12 1v7m0 8v7M1 12h7m8 0h7"/></svg>
+          Pick texture
+        </button>
+        <span class="ship-stats"></span>
+      </div>
     </div>
     <div class="ship-hint" aria-live="polite">${tips.exterior}</div>
   </section>
@@ -199,31 +217,137 @@ function draw(canvas, level) {
   context.putImageData(image,0,0);
 }
 
-function setupTextures(root, info, textures) {
-  const holder = root.querySelector('.ship-swatches'), canvas = root.querySelector('.ship-map canvas');
-  const caption = root.querySelector('.ship-map-info'), mip = root.querySelector('.ship-picker select');
+const textureId = name => (labels.get(name) || name).toLowerCase().replace(/[^a-z0-9]+/g,'-');
+
+// Keep the same allowed viewpoints when opening the private gallery from
+// the local manager. A copied link never includes a local path or filename.
+export function shipViewParams() {
+  const input = new URLSearchParams(location.hash.split('?')[1]);
+  const params = new URLSearchParams();
+  const view = input.get('view'), map = input.get('map');
+  const detail = input.get('detail'), split = input.get('split');
+  const cabin = interior(true).some(([id])=>id === view);
+  const texture = [...labels.keys()].some(name=>textureId(name) === map);
+  if (texture) params.set('map',map);
+  else if (cabin || exterior.some(([id])=>id === view)) params.set('view',view);
+  if (!cabin || texture) {
+    if (detail === 'far' || detail === 'compare') params.set('detail',detail);
+    if (!texture && detail === 'compare' && /^(?:100|[1-9]?\d)$/.test(split)) params.set('split',split);
+  } else if (input.get('plan') === '1') params.set('plan','1');
+  if (!texture && input.get('wire') === '1') params.set('wire','1');
+  if (!texture && input.get('pick') === '1') params.set('pick','1');
+  return params;
+}
+
+function setupTextures(root, info, data, scene, signal, renderSignal, changed) {
+  const { textures, models } = data;
+  const holder = root.querySelector('.ship-swatches');
+  const caption = root.querySelector('.ship-map-info');
+  const backLabel = root.querySelector('[data-back-model] span');
+  const inspector = createMapInspector(root.querySelector('.ship-map'), {signal});
   const maps = [...new Map(info.materials.map(m=>[m.map,m.texture]))];
   maps.sort(([,a],[,b])=>Number(b==='hull.dds')-Number(a==='hull.dds'));
-  for (const [file,name] of maps) {
+  let selected = maps[0], far = false, point, destination;
+  // Picking a surface retains the exact camera. Choosing a swatch or opening a
+  // texture link instead offers a viewpoint that shows the material.
+  const viewpoints = {
+    'console.dds': ['pilot','Show cockpit'],
+    'interior.dds': ['ramp','Show cabin'],
+    'yt1300_cockpitchair_s01.dds': ['bridge','Show pilot chair'],
+    'frn_all_data_terminal_wall_s2_base.dds': ['terminal','Show terminal'],
+    'frn_all_data_terminal_wall_s2_scr.dds': ['terminal','Show terminal'],
+    'collar.dds': ['stern','Show engines'],
+    'recess.dds': ['stern','Show engines'],
+    'hull.dds': ['bow','Show hull']
+  };
+  const mapView = root.querySelector('.ship-textures');
+  const uvButton = root.querySelector('[data-uv-guide]');
+  const uvNote = root.querySelector('[data-uv-info]');
+  uvButton.onclick = async () => {
+    const [file,name] = selected;
+    if (!paintableZone(name) || uvButton.disabled) return;
+    const original = textures.get(file);
+    const image = repaint.current(file);
+    const stem = name.replace(/\.dds$/i,'');
+    const size = image.width;
+    uvButton.disabled = true;
+    try {
+      const png = await inspector.uvTemplate();
+      if (signal.aborted || selected[0] !== file || mapView.hidden) return;
+      const a = document.createElement('a');
+      const url = URL.createObjectURL(png);
+      a.href = url;
+      a.download = stem + (name === 'hull.dds' && far ? '-low' : '') + '-uv-' + size + '.png';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      uvNote.textContent = 'Transparent guide · ' + size + ' × ' + size +
+        (original.width !== size ? ' · Repaint size' : '') + '. Hide the lines and flatten onto an opaque layer before saving your PNG.';
+    } catch (error) {
+      if (!signal.aborted && selected[0] === file)
+        uvNote.textContent = error.message || 'Cannot draw the UV guide for this map.';
+    } finally {
+      uvButton.disabled = false;
+    }
+  };
+  const repaint = bindShipRepaint({
+    root, info, textures, scene, signal: renderSignal,
+    onChange(file) {
+      if (signal.aborted || file !== selected[0]) return;
+      if (mapView.hidden) inspector.clear();
+      else show();
+    }
+  });
+  function show() {
+    const [file,name] = selected;
+    const current = repaint.current(file);
+    const original = current === textures.get(file);
+    const hull = far ? models.far : models.near;
+    const matches = part => info.materials[part.material].map === file;
+    const body = hull.parts.filter(matches);
+    const parts = body.concat(models.cabin.parts.filter(matches));
+    const title = labels.get(name) || name;
+    uvButton.parentElement.hidden = !paintableZone(name) || !parts.length;
+    uvNote.textContent = '';
+    uvButton.title = 'Download the outlines for ' + title + ' on a transparent layer, without the texture';
+    const hint = body.length ? (far ? ' · Low detail' : ' · High detail') : '';
+    caption.textContent = name + hint + (original ? '' : ' · My repaint');
+    if (point) caption.textContent += ' · Picked pixel ' +
+      Math.floor(point[0] * current.width) + ', ' + Math.floor(point[1] * current.height);
+    inspector.show({image: current, label: title+' texture', parts, kind:'ship', point});
+    for (const child of holder.children) child.setAttribute('aria-pressed',String(child.dataset.texture === textureId(name)));
+  }
+  function choose(pair, uv, locate) {
+    point = uv;
+    const next = locate && viewpoints[pair[1]];
+    destination = next?.[0];
+    backLabel.textContent = next?.[1] || 'Back to model';
+    selected = pair;
+    repaint.select(pair[0]);
+    show();
+  }
+  for (const pair of maps) {
+    const [file,name] = pair;
     const image = textures.get(file);
     const button = document.createElement('button');
     button.type = 'button';
+    button.dataset.texture = textureId(name);
     const thumb = document.createElement('canvas');
     thumb.setAttribute('aria-hidden','true');
     draw(thumb, image.levels.find(m=>m.width<=64) ?? image.levels.at(-1));
-    const label = labels.get(name) || name;
-    button.append(thumb, label);
-    button.onclick = () => {
-      for (const child of holder.children) child.setAttribute('aria-pressed',String(child===button));
-      canvas.setAttribute('aria-label',label+' texture');
-      caption.textContent = name+' · '+image.format+' · '+image.levels.length+' levels';
-      mip.replaceChildren(...image.levels.map((level,i)=>new Option(i+' · '+level.width+' × '+level.height,i)));
-      mip.onchange = ()=>draw(canvas,image.levels[mip.selectedIndex]);
-      mip.onchange();
-    };
+    button.append(thumb, labels.get(name) || name);
+    button.onclick = () => { choose(pair, null, true); changed(); };
     holder.append(button);
   }
-  holder.firstElementChild.onclick();
+  return {
+    id: () => textureId(selected[1]),
+    low: () => far,
+    destination: () => destination,
+    open(id, distant, hit) {
+      far = hit ? hit.low : distant;
+      const pair = maps.find(([file,name])=>hit ? hit.file === file : textureId(name) === id);
+      choose(pair || selected,hit?.uv,!!id);
+    }
+  };
 }
 
 export function bindShip(ctx, feature) {
@@ -245,7 +369,95 @@ export function bindShip(ctx, feature) {
   const active = { ...selected };
   const rendering = new AbortController();
   signal.addEventListener('abort', () => rendering.abort(), { once: true });
-  let scene, counts, zone = 'exterior', error = '';
+  let texturePanel, scene, counts, zone = 'exterior', error = '';
+  const link = one('[data-view-link]');
+  const params = shipViewParams();
+  const pick = one('[data-pick]'), how = one('.ship-pick-help');
+  const back = one('[data-back-model]');
+  let picking = false, origin, returnZone = 'exterior';
+  function pickMode(enabled) {
+    picking = enabled;
+    origin = null;
+    root.classList.toggle('is-picking', enabled);
+    pick.setAttribute('aria-pressed',String(enabled));
+    how.hidden = !enabled;
+    how.textContent = enabled ? 'Select a surface or press Enter for the center. Esc cancels.' : '';
+  }
+  function inspect(x,y) {
+    if (!picking || !scene || zone === 'textures') return;
+    const hit = scene.surfaceAt(x,y);
+    if (!hit) {
+      how.textContent = 'No surface here. Try another part of the ship or press Esc.';
+      return;
+    }
+    display('textures', null, hit);
+    one('.mi-port').focus({ preventScroll:true });
+  }
+  pick.onclick = () => {
+    pickMode(!picking);
+    canvas.focus({preventScroll:true});
+  };
+  back.onclick = () => {
+    const name = texturePanel.destination();
+    const next = name ? (exterior.some(([id]) => name === id) ? 'exterior' : 'interior') : returnZone;
+    if (name) {
+      scene.enter(next === 'interior');
+      scene.visit(name);
+      selected[next] = active[next] = name;
+    }
+    display(next);
+    canvas.focus({preventScroll:true});
+  };
+  canvas.addEventListener('pointerdown', event => {
+    if (!picking) return;
+    origin = event.isPrimary && event.button === 0 ? [event.clientX,event.clientY] : null;
+  }, { signal });
+  canvas.addEventListener('pointermove', event => {
+    if (origin && Math.hypot(event.clientX-origin[0],event.clientY-origin[1]) > 5) origin = null;
+  }, { signal });
+  canvas.addEventListener('pointercancel', () => { origin = null; }, { signal });
+  canvas.addEventListener('click', event => {
+    if (!origin || !picking) return;
+    origin = null;
+    const r = canvas.getBoundingClientRect();
+    inspect((event.clientX-r.left) / r.width,(event.clientY-r.top) / r.height);
+  }, { signal });
+  root.addEventListener('keydown', event => {
+    if (!picking || event.altKey || event.metaKey || event.ctrlKey || event.isComposing) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      pickMode(false);
+    } else if (event.key === 'Enter' && event.target === canvas) {
+      event.preventDefault();
+      inspect(.5,.5);
+    }
+  }, {signal});
+
+  // A link points to an authored viewpoint or map. Free camera movement
+  // and the user's files stay in this tab.
+  function viewQuery() {
+    const name = selected[zone];
+    return {
+      view: name && name !== 'bow' ? name : null,
+      map: zone === 'textures' ? texturePanel?.id() : null,
+      pick: null,
+      detail: zone === 'textures' ? (texturePanel.low() ? 'far' : null)
+        : zone === 'exterior' && detail.value !== 'near' ? detail.value : null,
+      split: zone === 'exterior' && detail.value === 'compare' && range.value !== '50' ? range.value : null,
+      plan: zone === 'interior' && planToggle.getAttribute('aria-pressed') === 'true' ? '1' : null,
+      wire: zone !== 'textures' && wire.getAttribute('aria-pressed') === 'true' ? '1' : null
+    };
+  }
+  function persist() {
+    if (!signal.aborted && root.isConnected && location.hash.split('?')[0] === '#feature/' + feature.id)
+      setViewQuery(viewQuery());
+  }
+  link.onclick = () => {
+    const query = new URLSearchParams(Object.entries(viewQuery()).filter(([,v])=>v != null));
+    const href = new URL(location.pathname, location.origin);
+    href.hash = 'feature/'+feature.id+(query.size ? '?'+query : '');
+    copyViewLink(ctx,link,href.href);
+  };
   function message(text) {
     status.textContent = text;
     status.hidden = !text;
@@ -268,8 +480,10 @@ export function bindShip(ctx, feature) {
   function mark(name) {
     for (const group of groups) toggle([...group.children],group.querySelector('[data-camera="'+name+'"]'));
   }
-  function display(next) {
+  function display(next, mapId = null, hit = null) {
+    pickMode(false);
     const changed = zone !== next;
+    if (changed && next === 'textures') returnZone = zone;
     zone = next;
     const maps = zone === 'textures', cabin = zone === 'interior';
     toggle(choices, one('[data-zone="'+zone+'"]'));
@@ -278,6 +492,9 @@ export function bindShip(ctx, feature) {
     groups[1].hidden = !cabin || !scene;
     one('.ship-detail').hidden = groups[0].hidden;
     one('.ship-textures').hidden = !maps;
+    if (changed && maps) texturePanel.open(mapId, detail.value === 'far', hit);
+    pick.hidden = maps || !scene;
+    back.hidden = !maps || !scene;
     one('.ship-walk').hidden = planToggle.hidden = groups[1].hidden;
     plan.hidden = planToggle.hidden || planToggle.getAttribute('aria-pressed') !== 'true';
     one('.ship-zoom').hidden = wire.hidden = canvas.hidden = maps || !scene;
@@ -296,6 +513,7 @@ export function bindShip(ctx, feature) {
       divide();
     }
     updateStats();
+    if (texturePanel) persist();
   }
   // A native modal keeps search shortcuts and keyboard focus inside the
   // viewer. Move the same canvas so expansion preserves the current pose.
@@ -341,6 +559,7 @@ export function bindShip(ctx, feature) {
       selected[zone] = active[zone] = name;
       scene.visit(name);
       mark(name);
+      persist();
       canvas.focus({preventScroll:true});
     };
   }
@@ -353,10 +572,13 @@ export function bindShip(ctx, feature) {
     const enabled = wire.getAttribute('aria-pressed') !== 'true';
     wire.setAttribute('aria-pressed',String(enabled));
     scene.wireframe(enabled);
+    persist();
     canvas.focus({ preventScroll:true });
   };
   detail.onchange = () => { range.value = '50'; display(zone); };
   range.oninput = divide;
+  range.onchange = persist;
+  handle.onlostpointercapture = persist;
   handle.onpointerdown = event => {
     if (event.button !== 0 || !event.isPrimary) return;
     event.preventDefault();
@@ -369,11 +591,12 @@ export function bindShip(ctx, feature) {
     range.value = Math.round((event.clientX - box.left)*100/box.width);
     divide();
   };
-  handle.ondblclick = () => { range.value = '50'; divide(); };
+  handle.ondblclick = () => { range.value = '50'; divide(); persist(); };
   const reset = () => {
     range.value = '50'; divide();
     scene?.reset();
     mark(active[zone] = selected[zone]);
+    persist();
   };
   one('[data-step="home"]').onclick = reset;
   one('[data-step="in"]').onclick = () => scene?.zoom(1.23);
@@ -383,7 +606,6 @@ export function bindShip(ctx, feature) {
     const { models, textures, engine } = await media(info, signal);
     if (signal.aborted) return;
     counts = { near:faces(models.near), far:faces(models.far), cabin:faces(models.cabin), maps:textures.size };
-    setupTextures(root,info,textures);
     if (engine) {
       try {
         canvas.hidden = false;
@@ -398,8 +620,29 @@ export function bindShip(ctx, feature) {
         error = e.message || 'This browser could not open the 3D view.';
       }
     } else error = 'The 3D renderer could not load. Reload to reconnect.';
+    texturePanel = setupTextures(root,info,{models,textures},scene,signal,rendering.signal,persist);
     choices.forEach(button=>{ button.disabled = false; });
-    display('exterior');
+    link.disabled = false;
+    const preset = params.get('view');
+    const toCabin = interior(info.props).some(([id]) => id === preset);
+    const start = toCabin ? 'interior' : 'exterior';
+    if (toCabin || exterior.some(([id]) => id === preset)) {
+      selected[start] = active[start] = preset;
+      scene?.visit(preset);
+      mark(preset);
+    }
+    if (params.has('detail')) detail.value = params.get('detail');
+    if (params.has('split')) range.value = params.get('split');
+    if (params.get('wire') === '1') {
+      wire.setAttribute('aria-pressed','true');
+      scene?.wireframe(true);
+    }
+    if (params.get('plan') === '1') planToggle.setAttribute('aria-pressed','true');
+    display(params.has('map') ? 'textures' : start, params.get('map'));
+    if (scene && params.get('pick') === '1') {
+      pickMode(true);
+      if (document.activeElement === ctx.root) canvas.focus({ preventScroll:true });
+    }
   }
   for (const el of [wire,one('.ship-detail'),...groups]) el.hidden = true;
   init().catch(e=>{

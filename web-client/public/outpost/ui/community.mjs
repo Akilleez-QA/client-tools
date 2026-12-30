@@ -183,6 +183,12 @@ export function renderSignals(ctx, kind, item, detail = false) {
 // Replace only the feedback widgets. In particular, do not rebuild the
 // collection form, which may have unsaved choices or a partly typed name.
 function repaint(ctx) {
+  const order = ctx.root.querySelector('[data-catalog-order]')?.value;
+  if (['downloads','rating','trending','endorsements'].includes(order)) {
+    // A direct link can select a community sort before the first counts arrive.
+    ctx.render();
+    return;
+  }
   // A vote or transfer may finish after navigation to Trending. Recalculate
   // rank and recent activity along with totals, leaving the header in place.
   const results = ctx.root.querySelector('[data-social-results]');

@@ -6,6 +6,7 @@ import { renderCompose, bindCompose } from './ui/compose.mjs';
 import { renderShare, bindShare } from './ui/share.mjs';
 import { renderUpdates, bindUpdates } from './ui/updates.mjs';
 import { renderLibrary, bindLibrary } from './ui/library.mjs';
+import { createBrowserShelf, refreshShelfButtons } from './ui/browser-shelf.mjs';
 import { renderPalette, bindPalette } from './ui/palette.mjs';
 import { renderStudio, bindStudio } from './ui/studio.mjs';
 import { renderHud, bindHud } from './ui/hud.mjs';
@@ -106,16 +107,25 @@ function navigation() {
   const { mode, boot, updates } = ctx.state;
   const count = n => n ? `<span class="count">${n}</span>` : '';
   const pending = boot.changed ? '<a href="#library" class="return">Next launch</a>' : '';
-  const total = updates.mods.length + updates.collections.length + Number(!!updates.client);
+  const total = updates.mods.length + updates.collections.length + Number(!!updates.client) +
+    (ctx.shelf?.changes.size ?? 0);
   const mine = mode === 'local';
-  document.querySelector('.headerRight').hidden = !mine;
+  const fresh = mine ? updates.newMods.length + updates.newCollections.length : ctx.shelf?.fresh.size ?? 0;
+  const shortcuts = document.querySelector('.headerRight');
+  shortcuts.hidden = !mine && !ctx.shelf;
+  const saved = shortcuts.querySelector('a[href="#library/saved"]');
+  if (saved) {
+    saved.title = (mine ? 'Saved in your library · ' : 'Saved in this browser · ') + ctx.state.saved.length;
+    saved.setAttribute('aria-label', saved.title);
+    saved.classList.toggle('has-saved', !!ctx.state.saved.length);
+  }
   bar.innerHTML = (mine ?
     `<a class="return" href="/">${icon('back')} Web Client</a><span class="sep"></span>
       <span class="mode">${boot.mode === 'multi' ? 'Web Multi' : boot.mode === 'solo' ? 'Web Solo' : 'Library'}${pending ? ' · ' : ''}${pending}</span>` :
     `<span class="eyebrow">${icon('globe')} Catalog</span>`) +
     `<nav class="right" aria-label="Activity">
       ${ctx.state.community || ctx.state.communityURL ? `<a href="#trending">${icon('star')} Trending</a>` : ''}
-      <a href="#new">${icon('spark')} New mods ${mine ? count(updates.newMods.length + updates.newCollections.length) : ''}</a>
+      <a href="#new">${icon('spark')} New mods ${count(fresh)}</a>
       <a href="#updates">${icon('refresh')} Updates ${count(total)}</a>
       <a class="mode" href="#guides">${icon('book')} Guides</a>
     </nav>`;
@@ -184,7 +194,14 @@ async function navigate() {
   const epoch = ++request;
   clearTimeout(searchTimer);
   const path = location.hash.slice(1) || 'discover';
-  const [route, query] = path.split('?');
+  const [routeName, query] = path.split('?');
+  let route = routeName || 'discover';
+  // Resolve the browser library's starting tab once. Saving from Following
+  // must not switch tabs, including when another tab changes the library.
+  if (route === 'library' && ctx.shelf) {
+    route = !ctx.state.saved.length && ctx.state.following.length ? 'library/following' : 'library/saved';
+    history.replaceState(history.state, '', '#' + route + (query ? '?' + query : ''));
+  }
   const [key, part] = route.split('/');
   const prev = ctx.route;
   if (prev) position.set(prev, window.scrollY);
@@ -200,7 +217,7 @@ async function navigate() {
     navigation();
     render();
     if (!typing) root.focus({ preventScroll: true });
-    const returning = ['discover','collections','library','tools'].includes(key) &&
+    const returning = ['discover','collections','collection','library','tools','galaxies','updates','new'].includes(key) &&
       /^(project|feature|preview|collection|review|tools\/)/.test(prev);
     window.scrollTo(0, returning ? position.get(route) || 0 : 0);
   } catch (e) { report(e); }
@@ -209,9 +226,15 @@ async function navigate() {
 function find() {
   clearTimeout(searchTimer);
   const value = search.value.trim();
-  const path = value ? 'discover?q=' + encodeURIComponent(value) : 'discover';
+  const params = new URLSearchParams();
+  if (value) params.set('q', value);
   if (ctx.route === 'discover') {
-    history.replaceState(null, '', '#' + path);
+    const current = new URLSearchParams(location.hash.split('?')[1]);
+    for (const key of ['category', 'sort']) if (current.has(key)) params.set(key, current.get(key));
+  }
+  const path = 'discover' + (params.size ? '?' + params.toString() : '');
+  if (ctx.route === 'discover') {
+    history.replaceState(history.state, '', '#' + path);
     navigate();
   } else go(path);
 }
@@ -235,23 +258,99 @@ document.addEventListener('keydown', event => {
   }
 });
 document.querySelector('#skip').onclick = e => { e.preventDefault(); root.focus(); };
+
+function shelfControls(action, key) {
+  return [...root.querySelectorAll('button[data-' + action + ']')].filter(item => item.dataset[action] === key);
+}
+
+function refreshLibrary(action) {
+  // Local mutations have already updated the header. Keep open file pickers,
+  // verification results and editors intact when only a button has changed.
+  if (ctx.shelf) navigation();
+  const route = ctx.route.split('/')[0];
+  const filtered = root.querySelector('[data-catalog-order]')?.value;
+  const rebuild = ['library/saved', 'library/following'].includes(ctx.route) ||
+    (ctx.shelf && (route === 'updates' || (route === 'new' && !action))) ||
+    (route === 'discover' && ((filtered === 'saved' && action !== 'follow') ||
+      (filtered === 'following' && action !== 'bookmark')));
+  if (!rebuild) {
+    // A local save can finish after the player has switched to Profiles.
+    if (route === 'library') {
+      for (const [tab, label] of [['saved', 'Saved'], ['following', 'Following']]) {
+        const link = root.querySelector('.lib-tabs [href="#library/' + tab + '"]');
+        if (link) link.textContent = label + ' · ' + ctx.state[tab].length;
+      }
+    }
+    refreshShelfButtons(ctx);
+    return;
+  }
+  const focused = document.activeElement;
+  const inside = root.contains(focused);
+  render();
+  if (inside) {
+    const field = focused.hasAttribute('data-follow') ? 'follow' : 'bookmark';
+    const key = focused.dataset[field];
+    const next = key && shelfControls(field, key).find(item =>
+      item.classList.contains('tool') === focused.classList.contains('tool'));
+    (next || root.querySelector('.lib-tabs [aria-current], [data-update-check], [data-catalog-order]') || root)
+      .focus({ preventScroll: true });
+  }
+}
+
+function changeBrowserShelf(button) {
+  const { shelf } = ctx;
+  const { follow, bookmark, acknowledge } = button.dataset;
+  let notice;
+  if (acknowledge) {
+    shelf.acknowledge(acknowledge);
+    notice = 'Marked as read.';
+  } else if (button.hasAttribute('data-browser-seen')) {
+    shelf.markSeen();
+    notice = 'Marked as seen. The listings are still here.';
+  } else {
+    const on = button.getAttribute('aria-pressed') !== 'true';
+    shelf.set(follow || bookmark, !!follow, on);
+    notice = follow ? on ? 'Following in this browser.' : 'No longer following.'
+      : on ? 'Saved in this browser.' : 'Removed from saved.';
+  }
+  refreshLibrary(follow ? 'follow' : bookmark ? 'bookmark' : undefined);
+  notify(shelf.temporary ? 'Browser storage is unavailable. Changes last until reload.' : notice);
+}
+
+const pendingShelf = new Set();
 root.addEventListener('click', async e => {
-  const button = e.target.closest('button[data-follow],button[data-bookmark]');
+  const button = e.target.closest('button[data-follow],button[data-bookmark],button[data-acknowledge],button[data-browser-seen]');
   if (!button || button.disabled) return;
-  const key = button.dataset.follow || button.dataset.bookmark;
+  if (ctx.shelf) {
+    try { changeBrowserShelf(button); } catch (error) { notify(error.message); }
+    return;
+  }
+  // The local gateway toggles a flag. Lock duplicate hero and card controls
+  // together and guard against a redraw while that toggle is in flight.
   const follow = !!button.dataset.follow;
-  button.disabled = true;
+  const action = follow ? 'follow' : 'bookmark';
+  const key = button.dataset[action];
+  const pending = action + '/' + key;
+  if (!key || pendingShelf.has(pending)) return;
+  pendingShelf.add(pending);
+  const controls = shelfControls(action, key);
+  for (const item of controls) item.setAttribute('aria-disabled', 'true');
   try {
-    await mutate(follow ? 'follow' : 'bookmark', { key });
-    if (!button.isConnected) return;
-    render();
+    await mutate(action, { key });
+    refreshLibrary(action);
     const on = ctx.state[follow ? 'following' : 'saved'].includes(key);
     notify(follow ? on ? 'Following in this library' : 'No longer following' : on ? 'Saved in your library' : 'Removed from saved');
-  } catch (error) { notify(error.message); button.disabled = false; }
+  } catch (error) {
+    notify(error.message);
+  } finally {
+    pendingShelf.delete(pending);
+    for (const item of controls) item.removeAttribute('aria-disabled');
+  }
 });
 
 try {
   ctx.state = await exchange();
+  if (ctx.state.mode === 'catalog') ctx.shelf = await createBrowserShelf(ctx.state, refreshLibrary);
   bindCommunity(ctx);
   // Only the listing signals and rankings depend on this optional request.
   void initCommunity(ctx);

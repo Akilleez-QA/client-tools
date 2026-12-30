@@ -1,13 +1,45 @@
 import { resolveProfile } from '../resolve.mjs';
 import { compareVersions, validateCollectionExport, validateProfile } from '../model.mjs';
 import { downloadListing, renderSignals } from './community.mjs';
+import { copyViewLink } from './view-link.mjs';
+import { bindCapture, captureCover, capturePanel } from './captures.mjs';
 import {
   bindPaintingThumbnails, hudInfo, hudLabels, isPainting, paintingLabel, paintingThumbnail, targetLabel
 } from './catalog.mjs';
 
-// Keep the current form through a bookmark, a follow or a visit to a release.
-// A profile change invalidates the preview. Only review can save a profile.
+// Back can return to a different revision or to a different collection.
+// Keep a small number of forms in this tab, never profile details in links.
+// A change of profile invalidates all of those previews.
 const drafts = new WeakMap();
+const draftKey = (route, revision) => route + ':' + revision.revision;
+function storeDraft(book, draft, key) {
+  if (draft.key) book.forms.delete(draft.key);
+  draft.key = key;
+  book.forms.set(key, draft);
+  book.current = draft;
+  if (book.forms.size > 12) book.forms.delete(book.forms.keys().next().value);
+}
+
+// The final slash is significant. Without it the reader may inherit extras
+// from their profile instead of seeing an explicitly empty selection.
+const selectionRoute = ({ collection, revision, draft }) =>
+  `collection/${collection.id}/${revision.revision}/${draft.choices.join(',')}`;
+
+function rememberSelection(page) {
+  const { ctx, revision, draft } = page;
+  const route = selectionRoute(page);
+  try {
+    window.history.replaceState(window.history.state, '', '#' + route);
+  } catch {
+    ctx.notify('Your address could not be updated. Copy the link to keep these choices.');
+    return;
+  }
+  // replaceState does not dispatch hashchange. Retarget the same form so a
+  // redraw keeps the profile name, destination and an in-flight download.
+  ctx.route = route;
+  storeDraft(drafts.get(ctx.root), draft, draftKey(route, revision));
+}
+
 const ordered = collection => [...collection.revisions].sort((a, b) => b.revision - a.revision);
 const selected = state => state.mode === 'local' ? state.profiles?.find(p => p.id === state.selected) : null;
 const hasCommunity = state => state.mode === 'catalog' && state.community === true;
@@ -47,8 +79,9 @@ function exclusiveTarget(m) {
 function bookmark({ state, icon, esc }, collection, compact = false) {
   const key = 'collection/' + collection.id;
   const saved = state.saved.includes(key);
+  const label = esc(`${saved ? 'Remove from saved' : 'Save'} · ${collection.title}`);
   return `<button type="button" class="${compact ? 'tool' : 'smallbtn soft'}" data-bookmark="${esc(key)}"
-    aria-pressed="${saved}" aria-label="${saved ? 'Remove from saved' : 'Save'} · ${esc(collection.title)}">
+    aria-pressed="${saved}" aria-label="${label}" title="${label}">
     ${icon('save')}${compact ? '' : saved ? 'Saved' : 'Save'}</button>`;
 }
 
@@ -59,7 +92,8 @@ function card(ctx, collection, profile, projects) {
   const pin = profile?.collections.find(item => item.id === collection.id);
   const status = !pin ? '' : pin.revision < latest.revision ? 'Update available' : `In ${profile.name} · r${pin.revision}`;
   return `<article class="tile collection-tile wrap">
-    <div class="photo"><img loading="lazy" src="${esc(art(collection.art))}" alt="">
+    <div class="photo">${captureCover(ctx, 'collection', collection, false, latest.revision) ||
+      `<img loading="lazy" src="${esc(art(collection.art))}" alt="">`}
       <span class="tag">${icon(type === 'Ground HUD' ? 'monitor' : type ? 'image' : 'layers')}
         ${type ? type + ' · ' : ''}${modCount(latest.required.length + latest.optional.length)}</span>
     </div>
@@ -70,7 +104,7 @@ function card(ctx, collection, profile, projects) {
       ${hasCommunity(ctx.state) ? renderSignals(ctx, 'collection', collection) : ''}
       <div class="card-bottom">
         <span class="badge ${pin ? 'blue' : ''}">${esc(status || `${latest.required.length} required · ${latest.optional.length} optional`)}</span>
-        ${profile ? bookmark(ctx, collection, true) : `<span class="collection-open" aria-hidden="true">View collection ${icon('arrow')}</span>`}
+        ${bookmark(ctx, collection, true)}
       </div>
     </div>
   </article>`;
@@ -147,14 +181,20 @@ function readPage(ctx) {
     return { error: unavailable(ctx, 'These optional choices do not match this revision.',
       `collection/${id}/${number}`, 'Choose options again') };
   }
-  const key = JSON.stringify([route, revision.revision, state.mode, profile]);
-  let draft = drafts.get(root);
-  if (draft?.key !== key || (draft.id && state.profiles.some(p => p.id === draft.id))) {
-    draft = { key, choices, keep: true, destination: 'new', name: profile ? copyName(collection, state.profiles) : '' };
-    drafts.set(root, draft);
+  const scope = JSON.stringify([state.mode, profile]);
+  let book = drafts.get(root);
+  if (book?.scope !== scope) {
+    book = { scope, forms: new Map() };
+    drafts.set(root, book);
   }
+  const key = draftKey(route, revision);
+  let draft = book.forms.get(key);
+  if (!draft || (draft.id && state.profiles.some(p => p.id === draft.id))) {
+    draft = { choices, open: [], keep: true, destination: 'new', name: profile ? copyName(collection, state.profiles) : '' };
+  }
+  storeDraft(book, draft, key);
   const projects = projectMap(state.catalog);
-  const page = { ctx, collection, revision, revisions, profile, pin, projects, draft, shared: raw !== undefined };
+  const page = { ctx, collection, revision, revisions, profile, pin, projects, draft };
   const groups = new Map();
   for (const ref of revision.optional) {
     const slot = exclusiveTarget(manifest(page, ref));
@@ -204,7 +244,8 @@ function member(page, ref, optional) {
   const requirements = Object.entries(m?.requires ?? {}).map(([project, version]) =>
     `<a href="#project/${esc(project)}/${esc(version)}">${esc(title(page, project))} ${esc(version)}</a>`);
   return `<div class="rowEntry collection-member">
-    ${isPainting(m) ? paintingThumbnail(page.ctx, m) : m ? `<img alt="" src="${esc(art(project.art))}">` : ''}
+    ${isPainting(m) ? paintingThumbnail(page.ctx, m) : m ? captureCover(page.ctx, 'project', project, false, ref.version) ||
+      `<img alt="" src="${esc(art(project.art))}">` : ''}
     <div class="flex">
       <h4><a class="featureTitle" href="${path}">${name}</a> <span class="small">v${esc(ref.version)}</span></h4>
       ${project ? `<span class="small">${isHud(m) ? 'Ground HUD · ' : isPainting(m) ? 'Painting · ' : ''}By ${esc(project.by)}${project.source
@@ -225,8 +266,12 @@ function member(page, ref, optional) {
 }
 
 function contents(page) {
-  const { ctx: { esc }, revision, draft, groups, shared, overlap } = page;
+  const { ctx: { esc }, revision, draft, groups, overlap } = page;
   const choices = [...groups].filter(([, ids]) => ids.length > 1);
+  // Multiple HUD readouts can coexist. Paintings and palette dependencies
+  // can compete for one slot, so never select those in bulk.
+  const bulk = revision.optional.length > 1 && revision.optional.every(ref => isHud(manifest(page, ref)));
+  const clear = draft.choices.length === revision.optional.length;
   const paintings = [...revision.required, ...revision.optional].filter(ref => isPainting(manifest(page, ref)));
   return `<section class="box">
     <div class="pair full"><h2>Inside the collection</h2>
@@ -235,13 +280,16 @@ function contents(page) {
       ${paintings.length > 1 ? 'If you include several paintings, choose one in profile review.' : ''}</p>` : ''}
     ${revision.required.length ? `<div class="list">${revision.required.map(ref => member(page, ref, false)).join('')}</div>` : ''}
     ${revision.optional.length ? `<div class="pair full"><h3>Optional extras</h3>
-      <span aria-live="polite" class="small">${draft.choices.length} selected</span></div>
-      ${shared ? '<p>These choices started from the shared file. You can change them here.</p>' : ''}
-      ${revision.optional.filter(ref => isHud(manifest(page, ref))).length > 1
-        ? '<p>Choose as many ground HUD extras as you like.</p>' : ''}
+      <div class="row"><span aria-live="polite" class="small">${draft.choices.length} of ${revision.optional.length} selected</span>
+        ${bulk
+          ? `<button type="button" class="smallbtn soft" id="collection-extras" data-clear="${clear}">
+            ${clear ? 'Clear extras' : 'Include all'}</button>` : ''}
+      </div></div>
       ${choices.filter(([slot]) => slot !== overlap?.[0]).map(([slot]) => `<p>Choose one ${esc(slot)} or leave the options off.</p>`).join('')}
       ${overlap ? `<p class="callout attn">More than one ${esc(overlap[0])} is selected. Keep your choices and review which one to use in the local manager.</p>` : ''}
-      <div class="list">${revision.optional.map(ref => member(page, ref, true)).join('')}</div>` : ''}
+      <div class="list">${revision.optional.map(ref => member(page, ref, true)).join('')}</div>
+      <button type="button" class="smallbtn full" id="collection-show-selection">
+        View selection · ${modCount(revision.required.length + draft.choices.length)}</button>` : ''}
   </section>`;
 }
 
@@ -267,7 +315,7 @@ function history(page) {
   const older = revisions.find(item => item.revision < revision.revision);
   const pinned = revisions.find(item => item.revision === pin?.revision);
   const compare = pinned && pinned !== revision ? pinned : older;
-  return `<section class="box">
+  return `<section class="box collection-release">
     <div class="pair full"><h2>Release notes</h2>
       <time class="small" datetime="${esc(revision.publishedAt)}">${esc(revision.publishedAt.slice(0, 10))}</time></div>
     <p class="collection-notes">${esc(revision.notes)}</p>
@@ -407,26 +455,50 @@ function reviewPanel(page) {
   </form>`;
 }
 
+function selectionSummary(page) {
+  const { ctx: { esc, icon }, revision, draft } = page;
+  const members = selectedMembers(page);
+  return `<div class="collection-selection full">
+    <div class="pair full">
+      <h2>Your selection</h2><span class="badge blue" role="status">${modCount(members.length)}</span>
+    </div>
+    <span class="small">Revision ${revision.revision} · ${revision.required.length} required</span>
+    ${revision.optional.length ? `<button type="button" class="lnk small" id="collection-show-extras">
+      Choose extras · ${draft.choices.length} of ${revision.optional.length} ${icon('down')}</button>` : ''}
+    ${members.length ? `<ul>${members.map(({ project, version }) => {
+      const extra = draft.choices.includes(project);
+      return `<li>
+        <a href="#project/${esc(project)}/${esc(version)}">
+          ${icon(extra ? 'plus' : 'check')}<span>${esc(title(page, project))}</span>
+        </a>
+        <small>${extra ? 'Extra · ' : ''}v${esc(version)}</small>
+      </li>`;
+    }).join('')}</ul>` : '<p>No mods selected. Choose an extra to build your setup.</p>'}
+  </div>`;
+}
+
 function toolsPanel(page) {
   const { ctx: { state, icon, esc }, collection, revision, draft, profile } = page;
   const id = esc(collection.id);
   const choices = esc(draft.choices.join(','));
   const canRevise = profile && state.localCollectionIds?.includes(collection.id);
-  const selected = selectedMembers(page);
-  const selectedHud = !profile && selected.map(ref => manifest(page, ref)).filter(isHud).flatMap(m => m.features);
-  const selectedArt = selected.filter(ref => isPainting(manifest(page, ref)));
   const local = new Set(profile ? state.localIds : []);
   const localRefs = collection.revisions.some(row => [...row.required, ...row.optional].some(ref => local.has(ref.project)));
-  return `<section class="box">
-    <div class="eyebrow">${icon('link')} Collection file</div>
-    <h3>${profile ? 'Take a copy' : 'Use in the local manager'}</h3>
-    <p>The file includes revision history, project IDs, exact versions and your choices for revision ${revision.revision}. Your profile, game files and artwork stay private.</p>
+  const loopback = /^(localhost|127(?:\.\d+){3}|\[::1\])$/.test(location.hostname);
+  return `<section class="box collection-export" id="collection-selection" tabindex="-1" aria-label="Selected mods and sharing">
+    ${selectionSummary(page)}
     ${localRefs ? '<small class="warm">This file references local releases. Anyone opening it needs those exact projects in their own catalog.</small>' : ''}
-    ${!profile && selectedArt.length ? `<p>Painting · ${esc(selectedArt.map(ref => title(page, ref.project)).join(', '))}</p>` : ''}
-    ${!profile ? hudSummary(page.ctx, selectedHud) + '<p>In your local Web Client, go to Mods, choose Collections, then Open a collection to review this file.</p>' : ''}
-    <button class="btn full ${profile ? 'soft' : 'primary'}" type="button" id="collection-download"
-      ${draft.downloading ? 'disabled aria-busy="true"' : ''}>
-      ${icon('download')} ${profile ? 'Save collection file' : 'Download collection JSON'}</button>
+    <div class="column full">
+      <button class="btn full ${profile ? 'soft' : 'primary'}" type="button" id="collection-download"
+        ${draft.downloading ? 'disabled aria-busy="true"' : ''}>
+        ${icon('download')} ${profile ? 'Save collection file' : 'Download collection JSON'}</button>
+      <button class="btn full" type="button" id="collection-link">${icon('link')} Copy link with my choices</button>
+    </div>
+    ${loopback ? '<small>This link works only on this computer. Share the JSON file to use these choices elsewhere.</small>' : ''}
+    <details id="collection-help"><summary>How to use the file</summary>
+      <p>Open <strong>Mods → Collections → Open a collection</strong> in the Web Client. Select the file and review your choices before saving a profile.</p>
+      <p>The file includes revision history, project IDs, exact versions and your selected extras. Your profile, game files and artwork stay private.</p>
+    </details>
     <div class="linklist full">
       <a href="#compose/${id}/${revision.revision}/${choices}">Edit a copy ${icon('pencil')}</a>
       ${canRevise ? `<a href="#compose/revise/${id}">Create the next revision ${icon('plus')}</a>` : ''}
@@ -439,7 +511,7 @@ function detail(page) {
   const { ctx, collection, revision, revisions, profile } = page;
   const { state, esc, art, icon } = ctx;
   const key = 'collection/' + collection.id;
-  const following = profile && state.following.includes(key);
+  const following = state.following.includes(key);
   const latest = revisions[0];
   const type = collectionType(page.projects, revision);
   return `<nav class="crumb wrap" aria-label="Breadcrumb">
@@ -448,24 +520,26 @@ function detail(page) {
   <div class="split collection-page wrap">
     <div class="stack full">
       <div class="hero collection-cover full">
-        <img class="cover" src="${esc(art(collection.art))}" alt=""><div class="shade"></div>
+        ${captureCover(ctx, 'collection', collection, true, revision.revision) ||
+          `<img class="cover" src="${esc(art(collection.art))}" alt="">`}<div class="shade"></div>
         <div class="hero-content">
           <div class="eyebrow">${icon('layers')} Collection by ${esc(collection.by)}</div>
           <h1>${esc(collection.title)}</h1>
           <div class="who">Revision ${revision.revision} <span class="dot"></span>
             ${type ? type + ' <span class="dot"></span>' : ''}
-            ${modCount(revision.required.length + revision.optional.length)}</div>
+            ${modCount(revision.required.length + revision.optional.length)} available</div>
         </div>
       </div>
-      ${profile || revisions.length > 1 ? `<div class="actions full">
-        ${profile ? `${bookmark(ctx, collection)}
-          <button type="button" class="smallbtn ${following ? 'following' : 'soft'}" data-follow="${esc(key)}"
-            aria-pressed="${following}" aria-label="${following ? 'Unfollow' : 'Follow'} ${esc(collection.title)}">
-            ${icon(following ? 'check' : 'plus')} ${following ? 'Following' : 'Follow'}</button>` : ''}
+      ${capturePanel(ctx, 'collection', collection, revision.revision, page.draft)}
+      <div class="actions full">
+        ${bookmark(ctx, collection)}
+        <button type="button" class="smallbtn ${following ? 'following' : 'soft'}" data-follow="${esc(key)}"
+          aria-pressed="${following}" aria-label="${following ? 'Unfollow' : 'Follow'} ${esc(collection.title)}">
+          ${icon(following ? 'check' : 'plus')} ${following ? 'Following' : 'Follow'}</button>
         ${revisions.length > 1 ? `<select class="selector right" id="collection-revision" aria-label="View revision">
           ${revisions.map(item => `<option value="${item.revision}"${item === revision ? ' selected' : ''}>
             Revision ${item.revision}${item === latest ? ' · Latest' : ''}</option>`).join('')}</select>` : ''}
-      </div>` : ''}
+      </div>
       <p class="intro collection-notes">${esc(collection.description)}</p>
       ${latest !== revision ? `<div class="callout full">You’re viewing revision ${revision.revision}.
         <a href="#${esc(key)}/${latest.revision}">See revision ${latest.revision}</a></div>` : ''}
@@ -481,10 +555,7 @@ function detail(page) {
 }
 
 export function renderCollections(ctx) {
-  if (ctx.route === 'collections') {
-    drafts.delete(ctx.root);
-    return gallery(ctx);
-  }
+  if (ctx.route === 'collections') return gallery(ctx);
   const page = readPage(ctx);
   return page.error ?? detail(page);
 }
@@ -494,14 +565,18 @@ export function bindCollections(ctx) {
   const page = readPage(ctx);
   if (page.error) return;
   bindPaintingThumbnails(ctx);
+  const releaseCapture = bindCapture(ctx, page.draft);
   const { draft, revision, collection, groups, profile } = page;
   const { root, notify } = ctx;
   const get = id => root.querySelector('#' + id);
+  for (const id of draft.open) if (get(id)) get(id).open = true;
+  function release() {
+    draft.open = ['collection-history', 'collection-help'].filter(id => get(id)?.open);
+    if (typeof releaseCapture === 'function') releaseCapture();
+  }
   function redraw(control) {
-    const open = get('collection-history')?.open;
     const top = control.getBoundingClientRect().top;
     ctx.render();
-    if (open && get('collection-history')) get('collection-history').open = true;
     const next = get(control.id);
     if (next) {
       next.focus({ preventScroll: true });
@@ -512,12 +587,33 @@ export function bindCollections(ctx) {
   get('collection-revision')?.addEventListener('change', event => {
     ctx.go(`collection/${collection.id}/${event.target.value}`);
   });
+  get('collection-show-extras')?.addEventListener('click', () => {
+    const control = root.querySelector('.collection-member [data-extra]');
+    control.focus({ preventScroll: true });
+    control.closest('.collection-member').scrollIntoView({ block: 'center' });
+  });
+  get('collection-show-selection')?.addEventListener('click', () => {
+    const panel = get('collection-selection');
+    panel.focus({ preventScroll: true });
+    panel.scrollIntoView({ block: 'start' });
+  });
+  get('collection-link').addEventListener('click', event => {
+    const href = location.origin + location.pathname + '#' + selectionRoute(page);
+    copyViewLink(ctx, event.currentTarget, href);
+  });
+  get('collection-extras')?.addEventListener('click', event => {
+    const button = event.currentTarget;
+    draft.choices = button.dataset.clear === 'true' ? [] : revision.optional.map(ref => ref.project);
+    rememberSelection(page);
+    redraw(button);
+  });
   root.querySelectorAll('[data-extra]').forEach(control => control.addEventListener('change', () => {
     const changed = control.dataset.extra;
     const group = [...groups.values()].find(ids => ids.includes(changed));
     const replaced = draft.choices.filter(id => control.checked && group?.includes(id) && id !== changed);
     draft.choices = revision.optional.map(ref => ref.project).filter(id =>
       id === changed ? control.checked : draft.choices.includes(id) && !replaced.includes(id));
+    rememberSelection(page);
     redraw(control);
     if (replaced.length) notify(`Selected ${title(page, changed)} in place of ${replaced.map(id => title(page, id)).join(', ')}.`);
   }));
@@ -545,7 +641,7 @@ export function bindCollections(ctx) {
       // Signals or option changes may have redrawn this page during the download.
       if (draft.downloading) {
         draft.downloading = false;
-        const button = drafts.get(root) === draft && get('collection-download');
+        const button = drafts.get(root)?.current === draft && get('collection-download');
         if (button) {
           button.disabled = false;
           button.removeAttribute('aria-busy');
@@ -554,7 +650,7 @@ export function bindCollections(ctx) {
     }
   });
 
-  if (!profile) return;
+  if (!profile) return release;
   get('collection-destination').addEventListener('change', event => {
     draft.destination = event.target.value;
     draft.keep = true;
@@ -579,4 +675,5 @@ export function bindCollections(ctx) {
       notify(error.message);
     }
   });
+  return release;
 }

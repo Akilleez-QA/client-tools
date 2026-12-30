@@ -14,7 +14,27 @@ const projects = [
   ['compose', 'Collection editor', 'canopy', 'Bundle releases and let players choose the extras.', 'Collections'],
 ];
 
-function home({ icon, art, link }) {
+function shipWorkshop({ state, esc, icon, link }) {
+  const model = state.localShip;
+  if (!model?.posters?.hull) return '';
+  const entry = state.catalog.features.find(item=>item.id === model.id && item.delivery?.kit === model.kit);
+  if (!entry) return '';
+  const url = 'feature/' + entry.id;
+  return `<section class="os-workshop">
+    <img src="preview-media/${encodeURIComponent(model.posters.hull)}" alt="">
+    <div>
+      <span class="os-type">${icon('box')} ${esc(entry.title)} · PNG &amp; DDS</span>
+      <h2>Try a ship repaint</h2>
+      <p>Pick a surface to find its texture. Download a UV guide for your paint editor, then try your artwork on the model.</p>
+      <div class="actions">${link(url+'?pick=1','Pick a surface','btn primary')}
+        ${link(url+'?map=hull','Open hull map','btn soft')}
+        ${link('guides/Galaxy-files/try-a-repaint','Repaint guide','lnk')}</div>
+    </div>
+  </section>`;
+}
+
+function home(ctx) {
+  const { icon, art, link } = ctx;
   return `<section class="os-hub">
     <div class="os-head">
       <div><h1>Creator tools</h1><p>Choose a project or go straight to a file editor. Your files stay in this tab until you save or export them.</p></div>
@@ -26,6 +46,7 @@ function home({ icon, art, link }) {
           <img alt="" src="${art(picture)}"><div><span class="os-type">${type}</span>
           <h2>${name} ${icon('arrow')}</h2><p>${purpose}</p></div></a>`).join('')}
     </div>
+    ${shipWorkshop(ctx)}
     <section class="os-tools" aria-labelledby="os-tools">
       <div class="os-head">
         <div><h2 id="os-tools">File editors</h2><p>Export new files and keep your originals. These tools never write into the game folder.</p></div>

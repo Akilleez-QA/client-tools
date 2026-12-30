@@ -10,6 +10,17 @@ const check = (ok, message) => { if (!ok) throw new Error(message); };
 const unavailable = 'WebGL 2 is unavailable. You can still inspect the textures.';
 const interrupted = 'The model preview lost its graphics context. Reopen the model or view the textures.';
 const owners = new WeakMap();
+const contexts = new WeakMap();
+
+// The canvas outlives each object. Leaving during a fetch or while viewing
+// only textures may leave no current view to release the last GL context.
+// Never request a new context just to dispose of a never-rendered canvas.
+export function retireModelCanvas(canvas) {
+  owners.get(canvas)?.();
+  const gl = contexts.get(canvas);
+  contexts.delete(canvas);
+  if (gl && !gl.isContextLost()) gl.getExtension('WEBGL_lose_context')?.loseContext();
+}
 
 // 24 bytes per vertex and 6 per triangle both encode without padding.
 // Budget every stream before allocating buffers or decoding base64.
@@ -41,10 +52,17 @@ function inspect(parts, materials, referenceParts) {
     check(hd, 'The model needs a texture that is absent from this preview.');
     for (const image of [hd, original]) {
       if (images.has(image)) continue;
-      const { width, height, pixels } = image;
+      const { width, height } = image;
+      const levels = image.levels ?? [image];
       check([width, height].every(n => Number.isInteger(n) && n > 0 && n <= limits.side) &&
-        (pixels instanceof Uint8Array || pixels instanceof Uint8ClampedArray) && pixels.byteLength === width * height * 4,
+        Array.isArray(levels) && levels.length && levels.length <= 1 + Math.floor(Math.log2(Math.max(width, height))),
         'Choose complete RGBA textures up to 4096 pixels per side.');
+      for (const [level, mip] of levels.entries()) {
+        const pixels = mip?.pixels;
+        check((pixels instanceof Uint8Array || pixels instanceof Uint8ClampedArray) &&
+          mip.width === Math.max(1,width >> level) && mip.height === Math.max(1,height >> level) &&
+          pixels.byteLength === mip.width * mip.height * 4, 'A texture mip level is incomplete.');
+      }
       texels += width * height;
       check(texels <= limits.texels, 'The combined textures are too large for this viewer. Choose a smaller set.');
       images.add(image);
@@ -134,24 +152,49 @@ function frame(models, camera) {
   const long = max[2] - min[2] > (max[0] - min[0]) * 1.5;
   const yaw = camera?.[0] ?? Math.PI + (long ? 0.86 : 0.656);
   const pitch = camera?.[1] ?? (long ? 0.39 : 0.53);
-  const m = rotation(yaw, pitch);
-  let width = 0, height = 0;
+  // Keep only positions for camera fitting. Both revisions use the same
+  // projected bounds so that rotating a long vehicle never crops one side.
+  const pointCount = models.flatMap(model=>model.sections).reduce((n,s)=>n+s.data.length/8,0);
+  const points = new Float32Array(pointCount * 3);
+  let end = 0;
   for (const { sections, center } of models) for (const { data, indices, count } of sections) {
     for (let j = 0; j < data.length; j += 8) {
       for (let k = 0; k < 3; k++) data[j + k] = (data[j + k] - center[k]) / radius;
       const n = Math.hypot(data[j + 5], data[j + 6], data[j + 7]);
       if (n) for (let k = 5; k < 8; k++) data[j + k] /= n;
     }
-    // Fit the actual projected vertices. A sphere alone leaves excessive
-    // empty space around long, thin objects in landscape viewports.
+    const seen = new Uint8Array(data.length/8);
     for (let j = 0; j < count; j++) {
-      const p = indices[j] * 8, x = data[p], y = data[p + 1], z = data[p + 2];
-      const depth = 4 - (m[2] * x + m[5] * y + m[8] * z);
-      width = Math.max(width, Math.abs(m[0] * x + m[6] * z) / depth);
-      height = Math.max(height, Math.abs(m[1] * x + m[4] * y + m[7] * z) / depth);
+      const index = indices[j];
+      if (seen[index]) continue;
+      seen[index] = 1;
+      const p = index * 8;
+      points[end++] = data[p];
+      points[end++] = data[p + 1];
+      points[end++] = data[p + 2];
     }
   }
-  return { yaw, pitch, width, height };
+  let bounds;
+  function project(yaw, pitch) {
+    if (bounds?.yaw === yaw && bounds.pitch === pitch) return bounds;
+    const m = rotation(yaw, pitch);
+    let left = Infinity, right = -Infinity, top = -Infinity, bottom = Infinity;
+    for (let j = 0; j < end; j += 3) {
+      const x = points[j], y = points[j+1], z = points[j+2];
+      const depth = 4 - (m[2] * x + m[5] * y + m[8] * z);
+      const u = (m[0] * x + m[6] * z) / depth, v = (m[1] * x + m[4] * y + m[7] * z) / depth;
+      left = Math.min(left,u);
+      right = Math.max(right,u);
+      top = Math.max(top,v);
+      bottom = Math.min(bottom,v);
+    }
+    bounds = {
+      yaw, pitch, turn:m, width:(right-left)/2, height:(top-bottom)/2,
+      cx:(right+left)/2, cy:(top+bottom)/2
+    };
+    return bounds;
+  }
+  return { yaw, pitch, project };
 }
 
 const vertex = `#version 300 es
@@ -229,7 +272,7 @@ function upload(gl, models, release) {
   const samples = extension ? Math.min(4, gl.getParameter(extension.MAX_TEXTURE_MAX_ANISOTROPY_EXT)) : 1;
   const image = source => {
     if (textures.has(source)) return textures.get(source);
-    const { pixels, width, height } = source;
+    const { width, height } = source;
     check(width <= side && height <= side, 'This device needs a smaller texture to display the model.');
     const texture = gl.createTexture();
     check(texture, unavailable);
@@ -240,9 +283,16 @@ function upload(gl, models, release) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
     if (extension) gl.texParameterf(gl.TEXTURE_2D, extension.TEXTURE_MAX_ANISOTROPY_EXT, samples);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE,
-      new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength));
-    gl.generateMipmap(gl.TEXTURE_2D);
+    // Preserve the artist's original DDS mip levels. A simple RGBA input
+    // still works for callers that only supplied the full-size image.
+    const levels = source.levels ?? [source];
+    for (const [index, level] of levels.entries()) {
+      const { pixels } = level;
+      gl.texImage2D(gl.TEXTURE_2D, index, gl.SRGB8_ALPHA8, level.width, level.height, 0, gl.RGBA,
+        gl.UNSIGNED_BYTE, new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength));
+    }
+    if (levels.length === 1) gl.generateMipmap(gl.TEXTURE_2D);
+    else gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, levels.length-1);
     textures.set(source, texture);
     return texture;
   };
@@ -386,10 +436,12 @@ function renderer(gl, models, release) {
     const width = gl.drawingBufferWidth, height = gl.drawingBufferHeight;
     gl.viewport(0, 0, width, height);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    const scale = .84 * magnification / Math.max(home.height, home.width * h / w, .001);
-    gl.uniform2f(uniforms.scale, scale * h / w, scale);
-    gl.uniform2f(uniforms.offset, x, y);
-    gl.uniformMatrix3fv(uniforms.turn, false, rotation(yaw, pitch));
+    const box = home.project(yaw,pitch);
+    const sy = .84 * magnification / Math.max(box.height, box.width * h / w, .001);
+    const sx = sy * h / w;
+    gl.uniform2f(uniforms.scale, sx, sy);
+    gl.uniform2f(uniforms.offset, x - box.cx*sx, y - box.cy*sy);
+    gl.uniformMatrix3fv(uniforms.turn, false, box.turn);
 
     if (mode === 'compare') {
       // Use one full-width projection and two disjoint pixel ranges. This
@@ -423,7 +475,7 @@ function renderer(gl, models, release) {
  * camera uses degrees, rotation uses drag pixels and zoom is multiplicative.
  * Split is the fraction of the full viewport occupied by the original. */
 export async function createModelView(canvas, parts, materials, {
-  signal, onInteraction, referenceParts = null, camera = null
+  signal, onInteraction, onReset, referenceParts = null, camera = null
 } = {}) {
   signal?.throwIfAborted();
   if (camera != null) {
@@ -457,7 +509,7 @@ export async function createModelView(canvas, parts, materials, {
     }
     while (release.length) release.pop()();
     rows.length = 0;
-    models = render = gl = null;
+    models = home = render = gl = null;
   }
   function fail(error) {
     if (active.aborted) return;
@@ -485,6 +537,7 @@ export async function createModelView(canvas, parts, materials, {
       if (initial) {
         gl = canvas.getContext('webgl2', { alpha: true, antialias: true, depth: true });
         check(gl && !gl.isContextLost(), unavailable);
+        contexts.set(canvas, gl);
         render = renderer(gl, models, release);
         models.length = 0;
       }
@@ -532,6 +585,7 @@ export async function createModelView(canvas, parts, materials, {
     state.pitch = home?.pitch ?? 0;
     state.magnification = 1;
     state.x = state.y = 0;
+    onReset?.();
     changed();
   }
   function setMode(next) {

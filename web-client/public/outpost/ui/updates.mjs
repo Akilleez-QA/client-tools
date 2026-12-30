@@ -1,5 +1,8 @@
 import { resolveProfile } from '../resolve.mjs';
 import { selectedMembers, sharedUpdates, updatedProfile } from '../updates.mjs';
+import { browserNotice } from './browser-shelf.mjs';
+import { followedUpdates } from './library.mjs';
+import { bindShipPosters } from './ship.mjs';
 import {
   bindPaintingThumbnails, isPainting, paintingLabel, paintingThumbnail, targetLabel
 } from './catalog.mjs';
@@ -8,7 +11,7 @@ const manifestAt = (project, version) => project?.releases.find(row => row.manif
 
 function feedStatus({ state: { feed, mode, catalog }, esc }) {
   if (mode === 'catalog') {
-    return `<div class="small wrap">Public catalog · Published <time datetime="${esc(catalog.publishedAt)}">${esc(new Date(catalog.publishedAt).toLocaleString())}</time></div>`;
+    return `<div class="small wrap">Catalog ${catalog.sequence} · Published <time datetime="${esc(catalog.publishedAt)}">${esc(new Date(catalog.publishedAt).toLocaleString())}</time></div>`;
   }
   const when = feed.checkedAt
     ? ` · Last check <time datetime="${esc(feed.checkedAt)}">${esc(new Date(feed.checkedAt).toLocaleString())}</time>`
@@ -154,11 +157,11 @@ function profileSection(ctx, projects, profile) {
 function profileUpdates(ctx) {
   const { state, link, icon } = ctx;
   const projects = new Map(state.catalog.projects.map(item => [item.id, item]));
-  const sections = state.mode === 'catalog' ? `<section class="box">
+  const sections = state.mode === 'catalog' ? `${followedUpdates(ctx)}<section class="box">
     <div class="eyebrow">${icon('layers')} Profiles</div>
     <h2>Check profiles in your Web Client</h2>
     <p>Open JAFFM Outpost through your local gateway to compare the mods and collections you use.</p>
-    ${link('discover', 'Browse mods')}
+    ${link('guides/Getting-started', 'How to apply mods', 'smallbtn soft')}
   </section>` : state.profiles.map(profile => profileSection(ctx, projects, profile)).join('');
   const populated = state.profiles.some(profile => profile.items.length || profile.collections.length);
   return `<div class="split topGap">
@@ -177,7 +180,7 @@ function profileUpdates(ctx) {
 }
 
 // Sort by the first release. A later patch must not move a project back into New.
-function newListings({ state, card, link }) {
+function newListings({ state, card, link, shelf }) {
   const { catalog, updates } = state;
   const projects = new Set(updates.newMods);
   const collections = new Set(updates.newCollections);
@@ -191,9 +194,23 @@ function newListings({ state, card, link }) {
     ...catalog.projects.map(item => listing('project', item, projects)),
     ...catalog.collections.map(item => listing('collection', item, collections))
   ].sort((a, b) => b.date.localeCompare(a.date));
-  if (!entries.length) return `<section class="box topGap"><h2>No listings in this catalog</h2>${link('studio', 'Open Studio')}</section>`;
-  const grid = items => `<div class="cards">${items.map(({ kind, item }) => card(kind, item)).join('')}</div>`;
-  if (state.mode === 'catalog') return `<h2 class="headline">Newest listings</h2>${grid(entries)}`;
+  if (!entries.length && !shelf?.listings.size) return `<section class="box topGap"><h2>No listings in this catalog</h2>${link('studio', 'Open Studio')}</section>`;
+  const grid = items => items.length ? `<div class="cards">${items.map(({ kind, item }) => card(kind, item)).join('')}</div>` : '';
+  if (shelf) {
+    // Galleries have no release date. Keep them out of chronological release
+    // ordering while making new gallery listings as visible as new mods.
+    const gallery = [...shelf.listings.values()].filter(row => row.kind === 'preview' || row.kind === 'feature');
+    const fresh = row => shelf.fresh.has(row.kind + '/' + row.item.id);
+    const group = (items, title) => items.length ? `<h2 class="headline">${title}</h2>${grid(items)}` : '';
+    return `${shelf.fresh.size ? `<div class="headline">
+        <h2>New to you · ${shelf.fresh.size}</h2>
+        <button type="button" class="smallbtn" data-browser-seen>Mark all as seen</button>
+      </div>` : '<p class="notice tight">You’ve seen all the listings in this catalog.</p>'}
+      ${grid(entries.filter(fresh))}
+      ${group(gallery.filter(fresh), 'New previews and galaxy projects')}
+      ${group(entries.filter(row => !fresh(row)), shelf.fresh.size ? 'Previously seen' : 'Mods and collections')}
+      ${group(gallery.filter(row => !fresh(row)), 'Previews and galaxy projects')}`;
+  }
   const fresh = entries.filter(entry => entry.unseen);
   const earlier = entries.filter(entry => !entry.unseen);
   return `${fresh.length ? `<div class="headline">
@@ -209,13 +226,13 @@ export function renderUpdates(ctx) {
   const hosted = mode === 'catalog';
   const count = updates.newMods.length + updates.newCollections.length;
   const description = isNew
-    ? hosted ? 'Browse mods and collections by first release date, newest first.'
+    ? hosted ? 'Mods and collections appear by first release date. Previews and galaxy projects have their own section.'
       : 'Listings are ordered by their first release. Marking them as seen keeps them here for later.'
-    : hosted ? 'Browse the public catalog and check the latest Web Client source release.'
+    : hosted ? 'Refresh to check the listings you follow and the latest Web Client source release.'
       : 'Compare versions across your profiles. Review a change before saving it. New optional mods stay off.';
   return `<header class="lead">
     <div class="pair full">
-      <h1>${isNew ? 'New mods and collections' : 'Updates'}</h1>
+      <h1>${isNew ? hosted ? 'New in the catalog' : 'New mods and collections' : 'Updates'}</h1>
       <div class="actions">
         ${isNew ? link('updates', 'Updates') : link('new', hosted ? 'Newest listings' : `New listings · ${count}`)}
         <button type="button" class="btn primary" data-update-check>
@@ -225,6 +242,7 @@ export function renderUpdates(ctx) {
     </div>
     <p>${description}</p>
     ${feedStatus(ctx)}
+    ${browserNotice(ctx)}
     <div class="callout error wrap" role="alert" data-update-error hidden></div>
   </header>
   ${isNew ? newListings(ctx) : profileUpdates(ctx)}`;
@@ -269,11 +287,9 @@ export function bindUpdates(ctx) {
   const checkOnOpen = ctx.route === 'updates/check' && location.hash !== '#updates';
   if (checkOnOpen) history.replaceState(history.state, '', '#updates');
   if (ctx.state.mode === 'catalog') {
+    bindShipPosters(ctx);
     // The read-only host supplies its current catalog on every page load.
-    check.addEventListener('click', () => {
-      history.replaceState(history.state, '', '#updates');
-      window.location.reload();
-    });
+    check.addEventListener('click', () => window.location.reload());
     return;
   }
   const seen = root.querySelector('[data-update-seen]');

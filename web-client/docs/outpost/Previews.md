@@ -57,6 +57,18 @@ If the catalog shows a description without models, check that you started the ho
 
 ## Inspect the result
 
-**Compare** opens with the original on the left and HD on the right. Drag the divider to either edge for a full view. You can also focus the slider and use the arrow keys, Home or End. **Reset** restores the camera and 50/50 split. Drag the object to rotate, scroll to zoom or Shift-drag to pan. **Wireframe** shows the HD triangles. **Texture** lets you inspect each diffuse map. **Normal map** shows the optional HD map separately. Without WebGL 2, the viewer opens the textures.
+Choose an object in the gallery. **Compare** opens with the original on the left and HD on the right. Drag the divider to either edge for a full view. You can also focus the slider and use the arrow keys, Home or End. Drag the object to rotate, scroll to zoom or Shift-drag to pan. **Reset** restores the camera and 50/50 split. **Wireframe** shows the HD triangles. Without WebGL 2, the viewer opens the textures.
 
-Use up to 12 subjects and 192 MiB of media in total. Each DDS can be up to 24 MiB and 4,096 pixels per side. Each WebP can be up to 3 MiB. The viewer supports static comparisons only. Verify lighting, animation and gameplay in the live game.
+Choose **Expand viewer** for a closer look and press Escape to return. **Copy view link** remembers the object and view, including the comparison split or selected texture. Free camera changes stay in the tab. Open the link on the same computer while the gallery is running.
+
+### Inspect a texture
+
+Choose **Texture** and select an HD or original map. **Normal map** opens the optional HD surface detail map. The [ship gallery](Galaxy-files.md#explore-the-ship-in-3d) has the same controls under **Textures**.
+
+- Choose **RGB**, one color channel or **Alpha**. Choose a smaller mip level to check which details survive at a distance. Point at a pixel to read its coordinates, original color and alpha value.
+- Select **UVs** to see where the mesh triangles land on the map. This helps locate seams and repeated detail.
+- Scroll or pinch to zoom and drag to pan. **1:1** shows the selected mip at actual size. **Fit** restores the full map. With the map focused, use the arrow keys to pan, plus and minus to zoom, **U** for UVs, **1** for actual size and **Home** to fit.
+
+### Media limits
+
+Use up to 12 subjects and 192 MiB of media in total. Each DDS can be up to 24 MiB and 4,096 pixels per side. For each subject, the HD diffuse map and all original diffuse maps together can cover up to 33,554,432 pixels at full resolution. Each slot counts separately. Each WebP can be up to 3 MiB. The viewer supports static comparisons only. Verify lighting, animation and gameplay in the live game.

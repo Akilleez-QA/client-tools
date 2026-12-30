@@ -18,6 +18,12 @@ Open the gateway address in Chrome or Edge. On the start page, choose your patch
 
 If you opened a public catalog, you can browse, edit files and download a collection there. To play it, open the downloaded file in **Mods** on your own Web Client. Both catalogs need the same releases. The public site has no access to your local profiles or game.
 
+## Keep track of a listing
+
+On a hosted catalog, **Save** adds a bookmark to **Library → Saved**. **Follow** tracks changes in **Library → Following**. Use either or both. Under **Updates**, choose **Refresh catalog** to check for changes, then **Mark as read** after reviewing a notice. In **New mods**, **Mark all as seen** clears the new listing count without clearing follow notices.
+
+These choices stay in this browser for this site and port. Clearing site data removes them. If browser storage is unavailable, changes last until you reload the tab. Your Web Client profiles are separate.
+
 ## Get the files for your galaxy
 
 Personal HUD changes work with your existing game files. A new ship such as Razor Crest POB needs matching files on the server and every player's computer. Open **Galaxies** and choose **Files and setup** for the ship.
@@ -37,6 +43,14 @@ Personal HUD changes work with your existing game files. A new ship such as Razo
 On the ground, check current and maximum health and action. Look for your heading next to the radar range. Select a nearby target to see its distance. Precision Target uses the health information your character can already see. A readout may shorten in a narrow window.
 
 Your Web Client confirms the requested features before the library records the setup as active. The gateway keeps one setup for its lifetime. Multi shares it across its game views. Solo and Multi remember separate launch choices. The native Windows executable and installed game archives stay unchanged.
+
+## Compare and share a collection
+
+On a host with [private HUD captures](Hosting.md#show-hud-captures-locally), choose a readout under **Preview the mods** and select **Enlarge**. Each pair compares separate in-game captures of one component. Check the box beside the comparison to include that extra. The list and count update immediately. The shots do not show your current selection running together.
+
+In Field Kit, **Include all** selects both extras and **Clear extras** leaves Numeric Vitals. Choose **View selection** to check the exact versions. **Copy link with my choices** keeps the revision and selected extras, even if you chose none. Saving the listing alone bookmarks the collection.
+
+Links to `127.0.0.1` work only on the same computer. To move the selection to another computer, choose **Download collection JSON** on a hosted catalog or **Save collection file** in the Web Client. Open it under **Mods → Collections → Open a collection**. The file carries the recipe and choices. The recipient needs the referenced releases and any artwork.
 
 ## Change your mind
 

@@ -1,4 +1,6 @@
-import { bindShip, bindShipPosters, localShip, shipInspector, shipPoster } from './ship.mjs';
+import { bindCapture, captureCover, captureInset, capturePanel } from './captures.mjs';
+import { setViewQuery } from './view-link.mjs';
+import { bindShip, bindShipPosters, localShip, shipInspector, shipPoster, shipViewParams } from './ship.mjs';
 import { renderExhibit, bindExhibit, previewCover } from './preview.mjs';
 import { compareVersions } from '../model.mjs';
 import { resolveProfile } from '../resolve.mjs';
@@ -84,7 +86,7 @@ function describe(kind, obj) {
 }
 
 function bookmark({ state, esc, icon }, kind, obj, compact = false) {
-  if (kind === 'preview' || state.mode !== 'local') return '';
+  if (kind === 'preview' && state.mode !== 'catalog') return '';
   const key = `${kind}/${obj.id}`;
   const saved = state.saved.includes(key);
   const title = esc(`${saved ? 'Remove from saved' : 'Save'} · ${obj.title}`);
@@ -93,7 +95,7 @@ function bookmark({ state, esc, icon }, kind, obj, compact = false) {
 }
 
 function follow({ state, esc, icon }, kind, obj) {
-  if (state.mode !== 'local') return '';
+  if (kind === 'preview' && state.mode !== 'catalog') return '';
   const key = `${kind}/${obj.id}`;
   const on = state.following.includes(key);
   return `<button type="button" class="btn ${on ? 'following' : 'soft'}" data-follow="${esc(key)}"
@@ -127,16 +129,21 @@ function colorStrip(manifest) {
 export function card(ctx, kind, obj, meta = describe(kind, obj)) {
   const { art, esc, icon } = ctx;
   const ship = kind === 'feature' && localShip(ctx, obj);
+  const model = kind === 'preview' && ctx.route === 'discover' && ctx.query.trim()
+    ? matchingSubjects(ctx.state.localPreviews?.find(p=>p.id === obj.id)?.subjects ?? [],
+      normalize(ctx.query.trim()).split(/\s+/))[0] : null;
+  const target = kind + '/' + obj.id + (model ? '?subject=' + encodeURIComponent(model.id) : '');
   const badge = kind === 'project' ? '' : kind === 'feature' && !obj.delivery ? 'yellow' : 'blue';
   return `<article class="tile catalog-tile wrap">
-    <div class="photo">${kind === 'preview' ? previewCover(ctx, obj) : ship ? shipPoster(ctx, obj)
+    <div class="photo">${kind === 'preview' ? previewCover(ctx, obj, false, model?.id) : ship ? shipPoster(ctx, obj)
       : isPainting(meta.manifest) ? paintingThumbnail(ctx, meta.manifest)
-      : `<img src="${esc(art(obj.art))}" loading="lazy" alt="">`}
+      : captureCover(ctx, kind, obj) || `<img src="${esc(art(obj.art))}" loading="lazy" alt="">`}
+      ${kind === 'project' ? captureInset(ctx, kind, obj) : ''}
       <span class="tag">${icon(meta.icon)}${esc(meta.label)}${ship ? ' · 3D' : ''}</span>
       ${meta.category === 'palette' || meta.category === 'accent' ? colorStrip(meta.manifest) : ''}
     </div>
     <div class="detail">
-      <h3><a href="#${esc(kind)}/${esc(obj.id)}">${esc(obj.title)}</a></h3>
+      <h3><a href="#${esc(target)}">${esc(obj.title)}</a></h3>
       <div class="small byline"><span>${esc(obj.by)}</span>${dot}<span>${esc(meta.version)}</span></div>
       <p>${esc(obj.description)}</p>
       ${kind === 'preview' ? '' : renderSignals(ctx, kind, obj)}
@@ -235,7 +242,10 @@ function hero(ctx, choices) {
     ? 'Orbit the hull, walk up the ramp to the pilot seat, and inspect the original textures. Noncommercial use only.'
     : obj.description;
   return `<section class="hero media catalog-hero wrap" aria-label="Featured in the catalog">
-    ${kind === "preview" ? previewCover(ctx, obj, true) : (kind === "feature" && shipPoster(ctx,obj,true)) || `<img class="cover" src="${esc(art(obj.art))}" alt="">`}<div class="shade"></div>
+    ${kind === 'preview' ? previewCover(ctx, obj, true) : (kind === 'feature' && shipPoster(ctx, obj, true)) ||
+      captureCover(ctx, kind, obj, true) || `<img class="cover" src="${esc(art(obj.art))}" alt="">`}
+    <div class="shade"></div>
+    ${captureInset(ctx,kind,obj)}
     <div class="hero-content" aria-live="polite">
       <span class="eyebrow">${icon(meta.icon)} Featured ${meta.category === 'hud' ? 'HUD mod' : meta.label.toLowerCase()}</span>
       <h1>${esc(obj.title)}</h1>
@@ -252,6 +262,45 @@ function hero(ctx, choices) {
   </section>`;
 }
 
+function matchingSubjects(subjects, terms) {
+  return subjects.filter(subject=>terms.some(t=>
+    normalize(subject.title).includes(t) || subject.id.includes(t)));
+}
+
+function galleryShortcuts(ctx, terms, results) {
+  const { state, esc, icon } = ctx;
+  const links = [];
+  const add = (href, file, title, hint, cabin = false) => {
+    if (!file) return;
+    links.push(`<a href="#${esc(href)}" title="${esc(hint)}" class="${cabin ? 'is-cabin' : ''}">
+      <img alt="" src="preview-media/${encodeURIComponent(file)}">
+      <span>${esc(title)}</span>${icon('next')}
+    </a>`);
+  };
+  const ship = state.localShip;
+  const listed = (kind, id) => !terms.length || results.some(row=>row.kind === kind && row.obj.id === id);
+  if (ship && listed('feature',ship.id)) add('feature/'+ship.id+'?view=pilot', ship.posters?.cabin, 'Cockpit', 'Open the Razor Crest pilot view', true);
+  for (const item of state.localPreviews ?? []) {
+    if (!listed('preview',item.id)) continue;
+    const matches = matchingSubjects(item.subjects,terms);
+    for (const subject of matches.length ? matches : item.subjects) {
+      if (links.length >= 5) break;
+      add('preview/'+item.id+'?subject='+encodeURIComponent(subject.id), subject.poster, subject.title,
+        'Compare '+subject.title+' in 3D');
+    }
+  }
+  if (!links.length) return '';
+  return `<nav class="catalog-3d" aria-label="Jump to a 3D view">
+    <span class="eyebrow">${icon('box')} Open in 3D</span>
+    <div>${links.join('')}</div>
+  </nav>`;
+}
+
+const communityOrders = [
+  ['trending','Trending this week'], ['downloads','Most downloaded'],
+  ['rating','Highest rated'], ['endorsements','Most endorsed']
+];
+
 function discover(ctx) {
   const { state, esc, icon, query = '' } = ctx;
   if (view.query !== query) {
@@ -260,9 +309,14 @@ function discover(ctx) {
   }
   const rows = entries(state.catalog);
   const choices = featured(rows, ctx);
+  const url = new URLSearchParams(location.hash.split('?')[1]);
+  view.category = url.get('category') || 'all';
+  view.order = url.get('sort') || 'featured';
+  const slide = Number(url.get('pick'));
+  view.slide = Number.isInteger(slide) && slide > 0 && slide <= choices.length ? slide-1 : 0;
   const terms = normalize(query.trim()).split(/\s+/).filter(Boolean);
   const available = categories.filter(([category]) => category === 'all' || rows.some(row => row.meta.category === category));
-  const sortOptions = orders.filter(([value]) => value !== 'saved' || state.mode === 'local');
+  const sortOptions = communityEnabled(state) ? [...orders, ...communityOrders] : orders;
   if (!sortOptions.some(([value]) => value === view.order)) view.order = 'featured';
   if (!available.some(([category]) => view.category === category)) view.category = 'all';
   const projects = new Map(state.catalog.projects.map(project => [project.id, project]));
@@ -270,17 +324,26 @@ function discover(ctx) {
     if (view.category !== 'all' && row.meta.category !== view.category) return false;
     if (view.order === 'saved' && !state.saved.includes(`${row.kind}/${row.obj.id}`)) return false;
     if (!terms.length) return true;
+    const examples = row.kind === 'preview' && state.localPreviews?.find(item=>item.id===row.obj.id);
     const text = searchText(row, projects) + (row.kind === 'feature' && localShip(ctx, row.obj)
-      ? ' 3d model mesh textures exterior interior ship cockpit' : '');
+      ? ' 3d model mesh textures exterior interior ship cockpit pilot terminal ramp cabin'
+      : examples ? ' 3d '+normalize(examples.subjects.map(s=>s.id+' '+s.title).join(' ')) : '');
     return terms.every(term => text.includes(term));
   });
   if (view.order === 'az') results.sort((a, b) => a.obj.title.localeCompare(b.obj.title, 'en'));
   if (view.order === 'recent') results.sort((a, b) => b.meta.date.localeCompare(a.meta.date));
+  const field = {trending:'score',downloads:'downloads',rating:'average',endorsements:'endorsements'}[view.order];
+  if (field && ctx.community) {
+    const signals = row => ctx.community.entries[row.kind+'/'+row.obj.id];
+    const value = row => signals(row)?.[field] ?? -1;
+    results.sort((a,b) => value(b)-value(a) || (view.order === 'rating'
+      ? (signals(b)?.ratings ?? 0) - (signals(a)?.ratings ?? 0) : 0));
+  }
 
   return `${terms.length ? `<div class="pair">
     <h1 class="query-title wrap">“${esc(query.trim())}”</h1>
     <button type="button" class="smallbtn soft" data-catalog-reset>${icon('close')} Clear search</button>
-  </div>` : hero(ctx, choices)}
+  </div>` : hero(ctx, choices)}${galleryShortcuts(ctx, terms, results)}
   <section id="catalog" aria-labelledby="catalog-heading">
     <div class="headline"><h2 id="catalog-heading">${terms.length ? 'Search results' : 'Browse the catalog'}</h2>
       <select class="selector" data-catalog-order aria-label="Sort or limit results">
@@ -294,6 +357,8 @@ function discover(ctx) {
       </div>
       <span class="small" role="status">${results.length} ${results.length === 1 ? 'result' : 'results'}</span>
     </div>
+    ${field && !ctx.community ? `<p class="small" role="status">${ctx.communityLoading ? 'Loading activity…' :
+      'Activity is unavailable. Showing the catalog in its usual order.'}</p>` : ''}
     ${results.length ? `<div class="cards${results.length <= 6 ? ' three' : ''}">${results.slice(0, view.limit).map(row => card(ctx, row.kind, row.obj, row.meta)).join('')}</div>`
       : rows.length ? `<div class="box topGap">
         <h3>${view.order === 'saved' ? 'No saved items match' : 'No matches'}</h3>
@@ -589,6 +654,7 @@ function projectPage(ctx, project, release) {
   const info = projectInfo(manifest);
   const hosted = state.mode === 'catalog';
   const painting = isPainting(manifest);
+  const screenshots = capturePanel(ctx, 'project', project, manifest.version);
   const changes = isHud(manifest) ? hudChanges(ctx, manifest)
     : painting ? paintingChanges(ctx)
     : isPalette(manifest) ? paletteColors(ctx, manifest) : accentColors(ctx, manifest);
@@ -597,12 +663,12 @@ function projectPage(ctx, project, release) {
       ${icon('download')} ${painting ? 'Export project with artwork' : 'Download project JSON'}</button>`;
   return `${crumb(ctx, project.title)}
     <div class="split detailPage catalog-project wrap">
-      ${painting ? `<figure class="catalog-painting full">
+      ${screenshots || (painting ? `<figure class="catalog-painting full">
         <div class="catalog-picture" data-catalog-painting aria-live="polite">Loading artwork…</div>
         <figcaption class="small">${icon('image')} ${paintingLabel} · Artwork preview · v${esc(manifest.version)}</figcaption>
       </figure>` : `<div class="catalog-cover hero full">
         <img class="shot" src="${esc(art(project.art))}" alt="${esc(project.title)} cover illustration">
-      </div>`}
+      </div>`)}
       <aside class="stack">
         <section class="box">
           <div class="eyebrow">${icon(info.icon)} Personal · ${esc(info.label)}</div>
@@ -612,7 +678,7 @@ function projectPage(ctx, project, release) {
           <p class="intro">${esc(project.description)}</p>
           ${hosted ? `${download}<small>Open this release in your local Web Client manager to review it in a profile.</small>`
             : profileActions(ctx, manifest)}
-          ${hosted ? '' : `<div class="row">${bookmark(ctx, 'project', project)}${follow(ctx, 'project', project)}</div>`}
+          <div class="row">${bookmark(ctx, 'project', project)}${follow(ctx, 'project', project)}</div>
         </section>
         ${renderSignals(ctx, 'project', project, true)}
         <section class="box">
@@ -642,10 +708,11 @@ function featurePage(ctx, feature) {
   const delivery = !!feature.delivery;
   const files = renderGalaxyFiles(ctx, feature);
   const viewer = shipInspector(ctx,feature);
+  const params = shipViewParams().toString();
   const galleryLink = delivery && local && ctx.state.feed?.status === 'current' &&
     /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/outpost\/$/.test(ctx.state.communityURL) &&
     ['127.0.0.1', 'localhost'].includes(location.hostname)
-    ? hostedLink(ctx, 'feature/'+feature.id, 'Open local gallery') : '';
+    ? hostedLink(ctx, 'feature/'+feature.id+(params ? '?'+params : ''), 'Open local gallery') : '';
   return `${crumb(ctx, feature.title)}
     <section class="${viewer ? 'ship-heading' : 'hero media catalog-hero wrap'}">
       ${viewer ? '' : `<img class="cover" src="${esc(art(feature.art))}" alt=""><div class="shade"></div>`}
@@ -660,8 +727,8 @@ function featurePage(ctx, feature) {
             Files and setup ${icon('down')}</button>` : ''}
           ${ctx.state.mode === 'catalog' && ctx.state.community ? `<button class="btn" type="button" data-show-community>
             ${icon('star')} Rate &amp; endorse</button>` : ''}
-          ${local ? follow(ctx, 'feature', feature) + bookmark(ctx, 'feature', feature)
-            : delivery ? '' : sourceLink(ctx, 'feature', feature, 'btn primary')}
+          ${bookmark(ctx, 'feature', feature)}${follow(ctx, 'feature', feature)}
+          ${local || delivery ? '' : sourceLink(ctx, 'feature', feature, 'btn primary')}
         </div>
       ${viewer ? '' : '</div>'}
     </section>
@@ -767,6 +834,11 @@ export function renderCatalog(ctx) {
 function bindDiscover(ctx) {
   const { root } = ctx;
   function refresh(selector) {
+    setViewQuery({
+      category:view.category === 'all' ? null : view.category,
+      sort:view.order === 'featured' ? null : view.order,
+      pick:view.slide ? view.slide + 1 : null
+    });
     ctx.render();
     root.querySelector(selector)?.focus({ preventScroll: true });
   }
@@ -810,6 +882,7 @@ export function bindCatalog(ctx) {
   if (preview) return bindExhibit(ctx, preview);
   bindPaintingThumbnails(ctx);
   bindShipPosters(ctx);
+  bindCapture(ctx);
   if (page === 'discover') return bindDiscover(ctx);
   if (feature) {
     ctx.root.querySelector('[data-catalog-show-files]')?.addEventListener('click', () => {
