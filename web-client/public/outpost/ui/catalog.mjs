@@ -1,3 +1,4 @@
+import { renderExhibit, bindExhibit, previewCover } from './preview.mjs';
 import { compareVersions } from '../model.mjs';
 import { resolveProfile } from '../resolve.mjs';
 import { downloadListing, renderSignals } from './community.mjs';
@@ -7,7 +8,7 @@ const communityEnabled = state => state.mode === 'catalog' && state.community ==
 const batchSize = 24;
 const view = { category: 'all', order: 'featured', slide: 0, limit: batchSize, query: '' };
 const categories = [
-  ['all', 'All'], ['hud', 'Ground HUD'], ['collection', 'Collections'], ['feature', 'Galaxy'],
+  ['all', 'All'], ['preview', 'Previews'], ['hud', 'Ground HUD'], ['collection', 'Collections'], ['feature', 'Galaxy'],
   ['painting', 'Paintings'], ['palette', 'Palettes'], ['accent', 'Accents']
 ];
 const orders = [
@@ -63,6 +64,10 @@ function projectInfo(manifest) {
 }
 
 function describe(kind, obj) {
+  if (kind === 'preview') {
+    return { category: kind, icon: 'image', label: 'Preview',
+      version: `About ${obj.approximateGB} GB · TRE`, scope: 'Client only · In development', date: '' };
+  }
   if (kind === 'feature') {
     return { category: kind, icon: 'globe', label: 'Galaxy project',
       version: obj.delivery ? `Client files v${obj.delivery.version}` : 'Source only',
@@ -78,7 +83,7 @@ function describe(kind, obj) {
 }
 
 function bookmark({ state, esc, icon }, kind, obj, compact = false) {
-  if (state.mode !== 'local') return '';
+  if (kind === 'preview' || state.mode !== 'local') return '';
   const key = `${kind}/${obj.id}`;
   const saved = state.saved.includes(key);
   const title = esc(`${saved ? 'Remove from saved' : 'Save'} · ${obj.title}`);
@@ -122,7 +127,7 @@ export function card(ctx, kind, obj, meta = describe(kind, obj)) {
   const { art, esc, icon } = ctx;
   const badge = kind === 'project' ? '' : kind === 'feature' && !obj.delivery ? 'yellow' : 'blue';
   return `<article class="tile catalog-tile wrap">
-    <div class="photo">${isPainting(meta.manifest) ? paintingThumbnail(ctx, meta.manifest)
+    <div class="photo">${kind === 'preview' ? previewCover(ctx, obj) : isPainting(meta.manifest) ? paintingThumbnail(ctx, meta.manifest)
       : `<img src="${esc(art(obj.art))}" loading="lazy" alt="">`}
       <span class="tag">${icon(meta.icon)}${esc(meta.label)}</span>
       ${meta.category === 'palette' || meta.category === 'accent' ? colorStrip(meta.manifest) : ''}
@@ -131,7 +136,7 @@ export function card(ctx, kind, obj, meta = describe(kind, obj)) {
       <h3><a href="#${esc(kind)}/${esc(obj.id)}">${esc(obj.title)}</a></h3>
       <div class="small byline"><span>${esc(obj.by)}</span>${dot}<span>${esc(meta.version)}</span></div>
       <p>${esc(obj.description)}</p>
-      ${renderSignals(ctx, kind, obj)}
+      ${kind === 'preview' ? '' : renderSignals(ctx, kind, obj)}
       ${kind === 'project' ? `<details class="catalog-license"><summary>License</summary>
         <p>${esc(obj.license)}</p></details>` : ''}
       <div class="card-bottom">
@@ -144,11 +149,12 @@ export function card(ctx, kind, obj, meta = describe(kind, obj)) {
 function entries(catalog) {
   const rows = [];
   for (const [kind, objects] of [
-    ['project', catalog.projects], ['collection', catalog.collections], ['feature', catalog.features]
+    ['project', catalog.projects], ['collection', catalog.collections], ['feature', catalog.features],
+    ['preview', catalog.previews ?? []]
   ]) {
     for (const obj of objects) rows.push({ kind, obj, meta: describe(kind, obj) });
   }
-  const rank = { hud: 0, collection: 1, feature: 2, painting: 3, palette: 4, accent: 5 };
+  const rank = { preview: -1, hud: 0, collection: 1, feature: 2, painting: 3, palette: 4, accent: 5 };
   return rows.sort((a, b) => rank[a.meta.category] - rank[b.meta.category]);
 }
 
@@ -194,6 +200,8 @@ function searchText({ obj, kind, meta }, projects) {
         if (isPainting(manifest)) parts.push(...paintingTerms, manifest.targetId);
       }
     }
+  } else if (kind === 'preview') {
+    parts.push('textures models meshes graphics remaster client visual preview');
   } else {
     parts.push('galaxies server source');
     if (obj.delivery) parts.push(obj.delivery.galaxy, 'launcher server kit download home setup');
@@ -205,7 +213,7 @@ function featured(rows) {
   const kit = rows.find(row => row.kind === 'collection' && row.obj.id === 'pilots-field-kit');
   const projects = rows.filter(row => row.meta.category === 'hud').slice(0, 3);
   const source = rows.find(row => row.kind === 'feature');
-  return [kit, ...projects, source].filter(Boolean);
+  return [kit, rows.find(row => row.kind === 'preview'), ...projects, source].filter(Boolean);
 }
 
 function hero(ctx, choices) {
@@ -213,11 +221,11 @@ function hero(ctx, choices) {
   const { esc, art, icon } = ctx;
   const index = view.slide % choices.length;
   const { obj, meta, kind } = choices[index];
-  const action = kind === 'collection' ? 'Explore collection'
+  const action = kind === 'preview' ? 'View preview' : kind === 'collection' ? 'Explore collection'
     : kind === 'feature' ? obj.delivery ? 'Files and setup' : 'View project' : 'View mod';
   const count = value => String(value).padStart(2, '0');
   return `<section class="hero media catalog-hero wrap" aria-label="Featured in the catalog">
-    <img class="cover" src="${esc(art(obj.art))}" alt=""><div class="shade"></div>
+    ${kind === "preview" ? previewCover(ctx, obj, true) : `<img class="cover" src="${esc(art(obj.art))}" alt="">`}<div class="shade"></div>
     <div class="hero-content" aria-live="polite">
       <span class="eyebrow">${icon(meta.icon)} Featured ${meta.category === 'hud' ? 'HUD mod' : meta.label.toLowerCase()}</span>
       <h1>${esc(obj.title)}</h1>
@@ -705,6 +713,11 @@ function galaxies(ctx) {
   </div>`;
 }
 
+// Preview metadata has no release, archive URL, votes, or install action.
+function previewPage(ctx, item) {
+  return crumb(ctx, item.title) + renderExhibit(ctx, item);
+}
+
 function destination(ctx) {
   const [page, id, version, extra] = ctx.route.split('/');
   if (extra !== undefined) return {};
@@ -713,6 +726,9 @@ function destination(ctx) {
     const release = project && (version === undefined ? latestRelease(project) : releaseAt(project, version));
     return { page, project, release };
   }
+  if (page === 'preview' && version === undefined) {
+    return { page, preview: ctx.state.catalog.previews?.find(row => row.id === id) };
+  }
   if (page === 'feature' && version === undefined) {
     return { page, feature: ctx.state.catalog.features.find(row => row.id === id) };
   }
@@ -720,9 +736,10 @@ function destination(ctx) {
 }
 
 export function renderCatalog(ctx) {
-  const { page, project, release, feature } = destination(ctx);
+  const { page, project, release, feature, preview } = destination(ctx);
   if (page === 'discover') return discover(ctx);
   if (page === 'galaxies') return galaxies(ctx);
+  if (preview) return previewPage(ctx, preview);
   if (feature) return featurePage(ctx, feature);
   if (release) return projectPage(ctx, project, release);
   return missing(ctx, project);
@@ -770,7 +787,8 @@ function bindDiscover(ctx) {
 }
 
 export function bindCatalog(ctx) {
-  const { page, project, release, feature } = destination(ctx);
+  const { page, project, release, feature, preview } = destination(ctx);
+  if (preview) return bindExhibit(ctx, preview);
   bindPaintingThumbnails(ctx);
   if (page === 'discover') return bindDiscover(ctx);
   if (feature) {

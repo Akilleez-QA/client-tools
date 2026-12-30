@@ -20,7 +20,7 @@ The preview shows an unlit, face-on view with a decorative frame guide. The gold
 | --- | --- |
 | **Download DDS** | A separate legacy DXT1 texture with the full mip chain. Inspect it in the [Texture editor](Textures.md) or use it in your own authoring workflow. Keep the original installation untouched. |
 | **Save recipe** | A small JSON record of the exact source and output hashes, framing choices and mapping version. Keep the original image with it. |
-| **Export project** | A new Outpost project JSON containing your title, credit, terms and compressed painting. Anyone who has this file can recover the artwork at texture resolution. Share only with permission. |
+| **Export project** | A new JAFFM Outpost project JSON containing your title, credit, terms and compressed painting. Anyone who has this file can recover the artwork at texture resolution. Share only with permission. |
 | **Add to my library** | Saves the project through your local Web Client gateway and opens its project page. Profile selection and launch review are separate. This action is available only in the local manager. |
 
 For a project, enter a painting title and artist credit. The editor suggests an unused ID from the title. Expand **Project ID, version and terms** to review it, set an exact release version or change the default personal-use terms. Each new project needs its own ID. The file includes no original PNG or JPEG, source filename, local path, game texture or editable crop recipe.

@@ -80,7 +80,7 @@ export function verifyEnvelope(envelope, publicKey) {
   if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope) ||
       Object.keys(envelope).length !== 2 || !Object.hasOwn(envelope, 'catalog') ||
       !Object.hasOwn(envelope, 'signature') || typeof envelope.signature !== 'string' ||
-      envelope.signature.length !== 88) throw new Error('Expected a signed Outpost catalog.');
+      envelope.signature.length !== 88) throw new Error('Expected a signed JAFFM Outpost catalog.');
   const { catalog, signature } = envelope;
   const bytes = Buffer.from(signature, 'base64');
   validateCatalog(catalog);
@@ -173,7 +173,7 @@ function main([command, ...args]) {
 if (import.meta.main ?? (process.argv[1] && resolve(process.argv[1]) === import.meta.filename)) {
   try { main(process.argv.slice(2)); }
   catch (error) {
-    console.error(`Outpost signing failed. ${error.message}`);
+    console.error(`JAFFM Outpost signing failed. ${error.message}`);
     process.exitCode = 1;
   }
 }

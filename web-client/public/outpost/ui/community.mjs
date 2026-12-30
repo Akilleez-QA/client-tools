@@ -165,7 +165,7 @@ export function renderSignals(ctx, kind, item, detail = false) {
       <p>You can give one rating and one endorsement across all versions of this listing.
         A cookie lets you change or clear them from this browser for up to a year.
         Clearing the cookie leaves your feedback in the totals and removes your access to edit it.</p>
-      <p>Outpost counts at most one completed ${kind === 'feature' ? 'archive' : 'file'} transfer
+      <p>JAFFM Outpost counts at most one completed ${kind === 'feature' ? 'archive' : 'file'} transfer
         and one outbound click per browser per listing each UTC day.
         These totals can’t tell how many people installed a mod.</p>
     </details>` : ctx.communityLoading ? '<p role="status">Loading community feedback…</p>'

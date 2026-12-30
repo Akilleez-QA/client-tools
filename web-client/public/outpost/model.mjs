@@ -68,7 +68,7 @@ function unique(rows, name, key) {
 
 function portable(value) {
   if (new TextEncoder().encode(JSON.stringify(value)).length > 2 * 1024 * 1024)
-    fail('Outpost JSON must fit within 2 MiB.');
+    fail('JAFFM Outpost JSON must fit within 2 MiB.');
   return value;
 }
 
@@ -393,7 +393,7 @@ function checkSelection(selection) {
 // A share file can be inspected even if the recipient lacks a referenced project.
 export function validateCollectionExportShape(data) {
   fields(data, 'Collection export', ['kind', 'schema', 'collection', 'revision', 'choices']);
-  if (data.kind !== 'outpost-collection' || data.schema !== 1) fail('Choose an Outpost format 1 collection export.');
+  if (data.kind !== 'outpost-collection' || data.schema !== 1) fail('Choose a JAFFM Outpost format 1 collection export.');
   checkCollection(data.collection);
   checkSelection(data);
   const selected = data.collection.revisions.find(row => row.revision === data.revision);
@@ -429,8 +429,8 @@ export function validateProfile(profile) {
 }
 
 export function validateCatalog(catalog) {
-  fields(catalog, 'Catalog', ['schema', 'sequence', 'publishedAt', 'client', 'projects', 'collections', 'features']);
-  if (catalog.schema !== 1) fail('Unsupported Outpost catalog schema.');
+  fields(catalog, 'Catalog', ['schema', 'sequence', 'publishedAt', 'client', 'projects', 'collections', 'features'], ['previews']);
+  if (catalog.schema !== 1) fail('Unsupported JAFFM Outpost catalog schema.');
   ordinal(catalog.sequence, 'Catalog sequence');
   publishedAt(catalog.publishedAt);
   fields(catalog.client, 'Web Client', ['version', 'notes'], ['source']);
@@ -451,6 +451,22 @@ export function validateCatalog(catalog) {
     if (Object.hasOwn(feature, 'delivery')) checkDelivery(feature);
     return feature.id;
   });
+  // Previews describe work in progress. They never enter the release or pin index.
+  if (Object.hasOwn(catalog, 'previews')) {
+    list(catalog.previews, 'Previews', 32);
+    const active = new Set(index.keys());
+    for (const group of [catalog.collections, catalog.features]) {
+      for (const item of group) active.add(item.id);
+    }
+    unique(catalog.previews, 'preview', preview => {
+      listing(preview, 'Preview', ['format', 'approximateGB']);
+      if (active.has(preview.id)) fail(`Remove the preview for ${preview.id} when publishing its listing.`);
+      if (preview.format !== 'tre') fail('A preview must describe TRE archives.');
+      if (!Number.isInteger(preview.approximateGB) || preview.approximateGB < 1 || preview.approximateGB > 100000)
+        fail('Preview size must be a whole number from 1 to 100000 GB.');
+      return preview.id;
+    });
+  }
   return portable(catalog);
 }
 

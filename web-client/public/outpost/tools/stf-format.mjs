@@ -1,4 +1,4 @@
-// Outpost STF API v1. No UI, filesystem or network dependencies.
+// JAFFM Outpost STF API v1. No UI, filesystem or network dependencies.
 // Wire layout from LocalizedStringTableRW::writeRW/write/str_write and
 // LocalizedStringTable::load_0001. See docs/outpost/Strings.md.
 export const STF_API_VERSION = 1;

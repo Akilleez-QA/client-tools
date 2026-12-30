@@ -1,8 +1,12 @@
-# Outpost creator toolbox
+# JAFFM Outpost creator toolbox
 
 Use the [command-line editor](../../outpost/studio/mod.mjs) to make ground HUD projects, review paintings, give players choices in a collection and prepare an unsigned catalog. These commands read and write local JSON. They never contact a service, install content, change a player’s profile or publish a file.
 
 Run the commands from `web-client` with Node.js 24 or newer. No extra packages are needed for the JSON editor. Replace **Your credit** with your public creator name. Keep drafts outside the game folder and any directory you serve or publish. Each JSON editor `--out` needs an existing parent directory and a **new filename**.
+
+## Compare models before a release
+
+Use the [model comparison guide](Previews.md) to pack matching meshes, shaders and textures into a private gallery. You can inspect the differences in your browser while the project remains in development.
 
 ## Build a galaxy release
 

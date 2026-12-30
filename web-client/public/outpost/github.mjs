@@ -1,5 +1,5 @@
 /**
- * Outpost public GitHub intake. This file does not download a source archive,
+ * JAFFM Outpost public GitHub intake. This file does not download a source archive,
  * run repository scripts, create an account connection, or write a deployment.
  */
 export function repositoryFromText(input) {

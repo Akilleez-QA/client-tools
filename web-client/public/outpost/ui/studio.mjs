@@ -76,13 +76,13 @@ function intake({ link, icon }) {
             <input name="revision" type="text" spellcheck="false" autocomplete="off" maxlength="40" placeholder="Use the latest commit by default">
           </label>
           <div class="actions"><button class="btn primary" type="submit">${icon('search')} Check GitHub</button></div>
-          <p class="small">No login or installation. Outpost reads metadata only.</p>
+          <p class="small">No login or installation. JAFFM Outpost reads metadata only.</p>
         </form>
       </div>
       <div class="stack" id="os-response" aria-live="polite">
         <div class="box stack"><div class="eyebrow">${icon('info')} Before sharing</div>
         <h2>Check the author’s terms</h2><p>A release can include scripts or database changes that need the galaxy operator’s review. Confirm the source, credit and permissions before using any files.</p>
-        <p>Already have an Outpost file? ${link('open','Open it for review','lnk')}</p></div>
+        <p>Already have a JAFFM Outpost file? ${link('open','Open it for review','lnk')}</p></div>
       </div>
     </section>`;
 }

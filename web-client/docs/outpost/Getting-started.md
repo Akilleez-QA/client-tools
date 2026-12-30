@@ -1,6 +1,6 @@
 # Play with mods
 
-Outpost is the Web Client’s mod library and workshop. A profile records what you want to play with. A collection gives you a starting set and lets you choose extras. Every choice names a specific release.
+JAFFM Outpost is the Web Client’s mod library and workshop. A profile records what you want to play with. A collection gives you a starting set and lets you choose extras. Every choice names a specific release.
 
 ## Open Mods
 
@@ -61,7 +61,7 @@ On participating catalogs, **Trending** shows which mods, collections and galaxy
 
 ## Where files live
 
-Outpost stores local profiles, imports, update history and launch choices in `~/.swg-web-client/outpost/library.sqlite` by default. To choose another location, set `SWG_OUTPOST_HOME` to a private absolute directory outside your game, build and source folders before starting the gateway. Use the same directory for both modes to share profiles. Stop both gateways before backing up that directory.
+JAFFM Outpost stores local profiles, imports, update history and launch choices in `~/.swg-web-client/outpost/library.sqlite` by default. To choose another location, set `SWG_OUTPOST_HOME` to a private absolute directory outside your game, build and source folders before starting the gateway. Use the same directory for both modes to share profiles. Stop both gateways before backing up that directory.
 
 The public catalog plus your imports can occupy up to 2 MiB of compact JSON. Keep original artwork and editable recipes separately. Use **Library** to export unused imports before removing them. Active, pending and previous setups, saved profiles and other releases can still refer to an import. Resolve those references before removing it.
 

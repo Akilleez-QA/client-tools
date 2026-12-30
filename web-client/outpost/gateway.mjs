@@ -18,7 +18,7 @@ async function action(req) {
     const data = parseData(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
     if (!data || Array.isArray(data) || typeof data !== 'object') throw Error();
     return data;
-  } catch { throw new UserError('Use a valid Outpost JSON request.'); }
+  } catch { throw new UserError('Use a valid JAFFM Outpost JSON request.'); }
 }
 
 function matches(req, name, value) {
@@ -41,7 +41,7 @@ export function createOutpost(options) {
   try { library = openLibrary(options); }
   catch (error) {
     // Never prevent stock play because a private library is inaccessible.
-    console.warn('Outpost unavailable.', error instanceof UserError ? error.message : 'Check your private storage and catalog settings.');
+    console.warn('JAFFM Outpost unavailable.', error instanceof UserError ? error.message : 'Check your private storage and catalog settings.');
   }
   async function handle(req, res, origin, json) {
     const path = req.url.split('?', 1)[0];
@@ -51,7 +51,7 @@ export function createOutpost(options) {
       if (req.headers.origin !== undefined && !matches(req, 'origin', origin) ||
           req.headers['sec-fetch-site'] !== undefined && !matches(req, 'sec-fetch-site', 'same-origin') ||
           req.headers['sec-fetch-mode'] === 'navigate') return json(403, { error: 'Open Mods from the local start page.' });
-      if (!library) return json(503, { error: 'Outpost could not open the library. Check the gateway terminal and restart.' });
+      if (!library) return json(503, { error: 'JAFFM Outpost could not open the library. Check the gateway terminal and restart.' });
       if (req.method === 'GET' && req.url === '/outpost/api/summary') return json(200, library.summary());
       if (req.method === 'GET' && req.url === '/outpost/api/state') return json(200, await library.view());
       if (req.method === 'POST' && req.url === '/outpost/api/coverage') {

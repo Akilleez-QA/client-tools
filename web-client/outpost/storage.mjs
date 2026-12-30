@@ -33,19 +33,19 @@ function within(a, b) {
 export function openStorage(appDir) {
   const raw = process.env.SWG_OUTPOST_HOME || join(homedir(), '.swg-web-client', 'outpost');
   requireState(isAbsolute(raw) && resolve(raw) !== parse(raw).root,
-    'Choose an absolute private Outpost folder.');
+    'Choose an absolute private JAFFM Outpost folder.');
   const base = canonical(raw);
   const path = join(base, 'library.sqlite');
   function check(folder) {
-    requireState(canonical(raw) === base, 'Outpost storage moved. Restart the gateway.');
+    requireState(canonical(raw) === base, 'JAFFM Outpost storage moved. Restart the gateway.');
     for (const dir of [sources, appDir, folder, process.env.SWG_CLIENT].filter(Boolean)) {
       const game = canonical(dir);
       requireState(!within(game, base) && !within(base, game),
-        'Keep Outpost storage outside your game, build and source folders.');
+        'Keep JAFFM Outpost storage outside your game, build and source folders.');
     }
     if (existsSync(path)) {
       const st = lstatSync(path);
-      requireState(st.isFile() && st.nlink === 1, 'Outpost requires a private library file.');
+      requireState(st.isFile() && st.nlink === 1, 'JAFFM Outpost requires a private library file.');
     }
   }
   check();

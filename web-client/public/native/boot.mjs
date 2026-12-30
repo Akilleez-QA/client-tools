@@ -172,7 +172,7 @@ async function getJson(url, headers = {}, inspect, outerSignal = null) {
 function configError(error) {
   const code = safeErrorText(error);
   if (code === 'outpost')
-    return Error('This Outpost profile is unavailable for the selected game or Web Client build. Open Mods on the start page to review the profile or disable it.');
+    return Error('This JAFFM Outpost profile is unavailable for the selected game or Web Client build. Open Mods on the start page to review the profile or disable it.');
   if (code === 'selection' || code === '409')
     return Error('The game folder could not be read, or it changed while the page was starting. Check the folder in the web client, then reload the page.');
   return error;
@@ -548,7 +548,7 @@ function validOutpost({ edition, outpost }) {
 }
 
 function paletteColors(palette) {
-  const invalid = Error('Invalid Outpost palette. Check the selected palette in Mods.');
+  const invalid = Error('Invalid JAFFM Outpost palette. Check the selected palette in Mods.');
   const reserved = ['base', 'prototype', ...Object.getOwnPropertyNames(Object.prototype).map(key => key.toLowerCase())];
   if (!exactFields(palette, ['key', 'label', 'ground', 'space']) ||
       typeof palette.key !== 'string' || !/^[a-z][a-z0-9_]{0,31}$/.test(palette.key) || reserved.includes(palette.key) ||
@@ -569,7 +569,7 @@ function paletteColors(palette) {
 }
 
 async function readOutpostProfile({ bootId, outpost }, outerSignal) {
-  const unavailable = Error('Cannot load the selected Outpost profile. Check Mods and reload the page.');
+  const unavailable = Error('Cannot load the selected JAFFM Outpost profile. Check Mods and reload the page.');
   const data = await withTimeout(async signal => {
     const response = await fetch(BASE + 'mod-profile', {
       mode: 'same-origin', credentials: 'omit', cache: 'no-store', redirect: 'error',
@@ -580,13 +580,13 @@ async function readOutpostProfile({ bootId, outpost }, outerSignal) {
       await cancelBody(response);
       throw unavailable;
     }
-    return readProfileBytes(response, outpost.bytes, 'Invalid Outpost profile size.', signal);
+    return readProfileBytes(response, outpost.bytes, 'Invalid JAFFM Outpost profile size.', signal);
   }, FETCH_TIMEOUT_MS, outerSignal);
   const digest = await globalThis.crypto.subtle.digest('SHA-256', data);
   const generation = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
   if (data.length !== outpost.bytes || generation !== outpost.generation)
-    throw Error('The Outpost profile does not match this launch. Reload the page.');
-  const invalid = Error('Invalid Outpost profile. Check Mods on the start page.');
+    throw Error('The JAFFM Outpost profile does not match this launch. Reload the page.');
+  const invalid = Error('Invalid JAFFM Outpost profile. Check Mods on the start page.');
   let text, profile;
   try {
     text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data);
@@ -612,7 +612,7 @@ async function readOutpostProfile({ bootId, outpost }, outerSignal) {
 }
 
 function stagePainting(Module, painting) {
-  const invalid = Error('The Web Client could not prepare the Outpost painting. Check Mods on the start page.');
+  const invalid = Error('The Web Client could not prepare the JAFFM Outpost painting. Check Mods on the start page.');
   const pointer = Module._malloc(PAINTING_BYTES);
   if (!pointer) throw invalid;
   try {
@@ -628,9 +628,9 @@ function stagePainting(Module, painting) {
 
 function stageOutpost(Module, { palette, hud, painting }) {
   if (palette && (Module._swg_palette_set_v1(...palette) !== 1 || Module._swg_palette_status_v1() !== 1))
-    throw Error('The Web Client could not prepare the Outpost palette. Check Mods on the start page.');
+    throw Error('The Web Client could not prepare the JAFFM Outpost palette. Check Mods on the start page.');
   if (hud && (Module._swg_hud_set_v1(hud) !== 1 || Module._swg_hud_status_v1() !== 1))
-    throw Error('The Web Client could not prepare the Outpost HUD. Check Mods on the start page.');
+    throw Error('The Web Client could not prepare the JAFFM Outpost HUD. Check Mods on the start page.');
   if (painting) stagePainting(Module, painting);
   return { palette: !!palette, hud: !!hud, painting: !!painting };
 }
@@ -646,12 +646,12 @@ async function acknowledgeOutpost(Module, { bootId, outpost }, mods, signal) {
       const state = Module._swg_palette_status_v1();
       if (state === 1) pending = true;
       else if (state !== 2 && state !== 3)
-        throw Error('The game could not apply the Outpost palette. Check Mods before your next launch.');
+        throw Error('The game could not apply the JAFFM Outpost palette. Check Mods before your next launch.');
     }
     if (mods.hud) {
       const state = Module._swg_hud_status_v1();
       if (state === 1) pending = true;
-      else if (state !== 2) throw Error('The game could not apply the Outpost HUD. Check Mods before your next launch.');
+      else if (state !== 2) throw Error('The game could not apply the JAFFM Outpost HUD. Check Mods before your next launch.');
     }
     if (mods.painting) {
       // The base can be verified at startup (2) before a matching frame is seen (3).
@@ -662,7 +662,7 @@ async function acknowledgeOutpost(Module, { bootId, outpost }, mods, signal) {
     }
     if (!pending) break;
     // Ground HUD registration can wait through sign-in, character selection and space travel.
-    if (!mods.hud && performance.now() >= deadline) throw Error('The game did not confirm the Outpost profile in time.');
+    if (!mods.hud && performance.now() >= deadline) throw Error('The game did not confirm the JAFFM Outpost profile in time.');
     await new Promise(done => setTimeout(done, mods.hud ? 1000 : 200));
   }
   if (signal.aborted) return;
@@ -677,7 +677,7 @@ async function acknowledgeOutpost(Module, { bootId, outpost }, mods, signal) {
     await cancelBody(response);
     return false;
   }, FETCH_TIMEOUT_MS, signal).catch(() => false);
-  if (!accepted) throw Error('The launcher could not confirm the Outpost profile. Check Mods before your next launch.');
+  if (!accepted) throw Error('The launcher could not confirm the JAFFM Outpost profile. Check Mods before your next launch.');
 }
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
@@ -769,7 +769,7 @@ export function checkLaunch(config) {
       (selectedServer !== undefined && selectedServer !== null && !cfgs.includes(LOGIN_CFG)) ||
       !denseStrings(args) || !sameStringList(args, expected))
     throw Error('Invalid native selection. Reload the page.');
-  if (!validOutpost(config)) throw Error('Invalid or unsupported Outpost selection. Check Mods on the start page.');
+  if (!validOutpost(config)) throw Error('Invalid or unsupported JAFFM Outpost selection. Check Mods on the start page.');
 }
 
 // SWG_UDP_ALLOW entries from the gateway (dotted IPv4 or CIDR /16..32). Anything
@@ -2453,21 +2453,21 @@ export async function boot(doc = document) {
   let mods;
   if (config.outpost) {
     if (!globalThis.crypto?.subtle || typeof AbortController !== 'function')
-      throw Error('This browser cannot verify Outpost profiles. Open the local Web Client in Chrome or Edge.');
+      throw Error('This browser cannot verify JAFFM Outpost profiles. Open the local Web Client in Chrome or Edge.');
     if (!memory64 || !adapter)
-      throw Error('This Web Client build cannot load Outpost profiles. Rebuild the selected client or disable Mods.');
-    startup?.phase('Checking the Outpost profile…');
+      throw Error('This Web Client build cannot load JAFFM Outpost profiles. Rebuild the selected client or disable Mods.');
+    startup?.phase('Checking the JAFFM Outpost profile…');
     mods = await readOutpostProfile(config, bootSignal);
     assertCurrent();
     if (mods.palette && (typeof Module._swg_palette_set_v1 !== 'function' ||
         typeof Module._swg_palette_status_v1 !== 'function' || Module._swg_palette_status_v1() !== 0))
-      throw Error('This Web Client build cannot load Outpost palettes. Rebuild the selected client or disable the palette.');
+      throw Error('This Web Client build cannot load JAFFM Outpost palettes. Rebuild the selected client or disable the palette.');
     if (mods.hud && (typeof Module._swg_hud_set_v1 !== 'function' ||
         typeof Module._swg_hud_status_v1 !== 'function' || Module._swg_hud_status_v1() !== 0))
-      throw Error('This Web Client build cannot load the Outpost HUD. Rebuild the selected client or disable HUD mods.');
+      throw Error('This Web Client build cannot load the JAFFM Outpost HUD. Rebuild the selected client or disable HUD mods.');
     if (mods.painting && (typeof Module._swg_painting_set_v1 !== 'function' ||
         typeof Module._swg_painting_status_v1 !== 'function' || Module._swg_painting_status_v1() !== 0))
-      throw Error('This Web Client build cannot load Outpost paintings. Rebuild the selected client or disable the painting.');
+      throw Error('This Web Client build cannot load JAFFM Outpost paintings. Rebuild the selected client or disable the painting.');
   }
   const FS = Module.FS;
   startup?.phase('Reading game settings…');

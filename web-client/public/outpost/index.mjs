@@ -87,7 +87,7 @@ const ctx = {
 };
 
 const groups = [
-  ['discover', ['discover', 'project', 'feature', 'new', 'trending']],
+  ['discover', ['discover', 'project', 'preview', 'feature', 'new', 'trending']],
   ['collections', ['collections', 'collection', 'open']],
   ['library', ['library', 'share', 'review', 'updates']],
   ['galaxies', ['galaxies']],
@@ -127,7 +127,7 @@ const views = new Map();
 function group(paths, draw, bind) {
   for (const key of paths.split(' ')) views.set(key, [draw, bind]);
 }
-group('discover project feature galaxies', renderCatalog, bindCatalog);
+group('discover project feature preview galaxies', renderCatalog, bindCatalog);
 group('trending', renderTrending, bindTrending);
 group('collections collection', renderCollections, bindCollections);
 group('share open', renderShare, bindShare);
@@ -161,12 +161,15 @@ async function toolPage(id) {
   return [module['render' + name], module['bind' + name]];
 }
 
+let releaseView;
 function render() {
   if (!renderer) return;
+  if (typeof releaseView === 'function') releaseView();
+  releaseView = null;
   const [draw, bind] = renderer;
   root.innerHTML = draw(ctx);
-  bind?.(ctx);
-  document.title = (root.querySelector('h1')?.textContent || 'Mods') + ' · Outpost';
+  releaseView = bind?.(ctx);
+  document.title = (root.querySelector('h1')?.textContent || 'Mods') + ' · JAFFM Outpost';
 }
 
 function report(error) {
@@ -198,7 +201,7 @@ async function navigate() {
     render();
     if (!typing) root.focus({ preventScroll: true });
     const returning = ['discover','collections','library','tools'].includes(key) &&
-      /^(project|feature|collection|review|tools\/)/.test(prev);
+      /^(project|feature|preview|collection|review|tools\/)/.test(prev);
     window.scrollTo(0, returning ? position.get(route) || 0 : 0);
   } catch (e) { report(e); }
 }

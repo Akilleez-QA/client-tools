@@ -36,7 +36,7 @@ function sourceNotice({ state, esc, icon }) {
       <small>${clientVersion ? `${baseline} · ${esc(clientVersion)}` : 'No local version to compare'}</small>
     </div>
     <p>${esc(notes)}</p>
-    <p>Build the Web Client locally to change versions. Outpost leaves your build in place.</p>
+    <p>Build the Web Client locally to change versions. JAFFM Outpost leaves your build in place.</p>
     ${url?.protocol === 'https:' ? `<a class="btn" href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">View source on ${esc(url.hostname)} ${icon('arrow')}</a>`
       : '<small>This catalog has no source link.</small>'}
   </section>`;
@@ -157,7 +157,7 @@ function profileUpdates(ctx) {
   const sections = state.mode === 'catalog' ? `<section class="box">
     <div class="eyebrow">${icon('layers')} Profiles</div>
     <h2>Check profiles in your Web Client</h2>
-    <p>Open Outpost through your local gateway to compare the mods and collections you use.</p>
+    <p>Open JAFFM Outpost through your local gateway to compare the mods and collections you use.</p>
     ${link('discover', 'Browse mods')}
   </section>` : state.profiles.map(profile => profileSection(ctx, projects, profile)).join('');
   const populated = state.profiles.some(profile => profile.items.length || profile.collections.length);
@@ -166,7 +166,7 @@ function profileUpdates(ctx) {
       ${sections || `<section class="box">
         <div class="eyebrow">${icon('layers')} Profiles</div>
         <h2>${populated ? 'No newer versions in this catalog' : 'Your profiles are empty'}</h2>
-        <p>${populated ? 'Outpost checks personal mods and collection revisions. Each collection keeps its own release choices.'
+        <p>${populated ? 'JAFFM Outpost checks personal mods and collection revisions. Each collection keeps its own release choices.'
           : 'Add a mod or a collection to a profile to compare its version when the catalog changes.'}</p>
         ${link('discover', 'Browse mods')}
       </section>`}

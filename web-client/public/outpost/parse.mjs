@@ -1,5 +1,5 @@
 // Decode bytes as UTF-8 with a fatal decoder before calling this function.
-// Validate the returned value against the expected Outpost schema before use.
+// Validate the returned value against the expected JAFFM Outpost schema before use.
 const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_DEPTH = 32;
 
@@ -10,7 +10,7 @@ function checkUnicode(text) {
 export function parseData(text) {
   if (typeof text !== 'string') throw new Error('Expected JSON text.');
   if (text.length > MAX_BYTES || new TextEncoder().encode(text).byteLength > MAX_BYTES)
-    throw new Error('Outpost JSON must fit within 2 MiB.');
+    throw new Error('JAFFM Outpost JSON must fit within 2 MiB.');
   checkUnicode(text);
 
   // Bound nesting before allocation. In valid JSON each colon outside a
@@ -26,7 +26,7 @@ export function parseData(text) {
     else if (c === ':') members++;
     else if (c === '}' || c === ']') depth--;
     else if ((c === '{' || c === '[') && ++depth > MAX_DEPTH)
-      throw new Error('Outpost JSON exceeds 32 levels of nesting.');
+      throw new Error('JAFFM Outpost JSON exceeds 32 levels of nesting.');
   }
 
   let data;

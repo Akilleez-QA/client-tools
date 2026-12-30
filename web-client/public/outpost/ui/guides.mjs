@@ -5,6 +5,7 @@ const guides = [
   ['Community', 'Community rankings', 'See how ratings, endorsements and downloads shape Trending.', 'star', 'trending', 'View Trending'],
   ['Paintings', 'In-game paintings', 'Fit your own artwork to a supported frame and package it for a profile.', 'image', 'tools/painting', 'Open Painting Studio'],
   ['Textures', 'Texture editor', 'Crop an image, compare mip levels and export a DDS file.', 'palette', 'tools/texture', 'Open texture editor'],
+  ['Previews', 'Model comparisons', 'Compare original and HD meshes and inspect their textures in a private gallery.', 'image', 'tools/tre', 'Open TRE archives'],
   ['Archives', 'TRE archives', 'Find a resource path, compare two indexes or build a TRE from your files.', 'box', 'tools/tre', 'Open TRE archives'],
   ['Datatables', 'Data tables', 'Edit spreadsheet rows and compile a DTII file.', 'grid', 'tools/table', 'Open data tables'],
   ['Strings', 'Strings and translations', 'Edit STF entries or exchange a translation sheet with a contributor.', 'book', 'tools/stf', 'Open strings'],
@@ -20,13 +21,14 @@ const related = new Map([
   ['Getting-started', ['Galaxy-files', 'Community']],
   ['Galaxy-files', ['Getting-started', 'Community']],
   ['Community', ['Galaxy-files', 'Hosting']],
-  ['Hosting', ['Community', 'Galaxy-files']],
+  ['Hosting', ['Community', 'Galaxy-files', 'Previews']],
+  ['Previews', ['Archives', 'Textures', 'Hosting']],
 ]);
 
 function directory({ icon, art, esc }, missing) {
   const first = lookup('Getting-started');
   const groups = [
-    ['Artwork and archives', ['Paintings', 'Textures', 'Archives']],
+    ['Artwork and archives', ['Paintings', 'Textures', 'Archives', 'Previews']],
     ['Game resources', ['Datatables', 'Strings', 'IFF']],
     ['Projects and publishing', ['Interfaces', 'Toolbox', 'Hosting']],
   ];
@@ -38,7 +40,7 @@ function directory({ icon, art, esc }, missing) {
       ${icon('next')}
     </a>`;
   };
-  return `<div class="lead"><span class="eyebrow">${icon('book')} Outpost</span><h1>Guides</h1></div>
+  return `<div class="lead"><span class="eyebrow">${icon('book')} JAFFM Outpost</span><h1>Guides</h1></div>
     ${missing ? '<p class="callout attn">That guide is unavailable. Choose an article below.</p>' : ''}
     <a class="guide-start" href="#guides/${first.id}">
       <img src="${esc(art('dock'))}" alt="">
@@ -185,7 +187,7 @@ export async function bindGuides(ctx) {
     }
     const { title, sections, html } = recent;
     reader.querySelector('h1').textContent = title;
-    document.title = title + ' · Outpost';
+    document.title = title + ' · JAFFM Outpost';
     const more = related.get(id);
     text.innerHTML = html + (more ? `<nav class="row guide-related" aria-label="Related guides">
       <strong>Related guides</strong>${more.map(key => ctx.link('guides/' + key, lookup(key).title, 'lnk')).join('')}

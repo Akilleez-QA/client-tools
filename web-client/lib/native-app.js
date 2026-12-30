@@ -7,7 +7,7 @@
 //     archive pin list indices.json (never served);
 //   - the game folder GameFiles has selected: a fixed list of loose cfg names,
 //     and the archives that the player's own settings files name.
-// An optional Outpost profile is a small, approved in-memory value.
+// An optional JAFFM Outpost profile is a small, approved in-memory value.
 //
 // Archive protocol (matches the native OsFile replacement): GET
 // /native/archive/manifest returns {version:1, edition, files:[{name,id,bytes,priority}]}
@@ -1030,16 +1030,16 @@ export function createNativeApp({ appDir, game, entry = 'SwgClient.mjs', present
   }
 
   async function bindOutpost(context) {
-    if (!context) throw Error('Outpost installation unavailable');
+    if (!context) throw Error('JAFFM Outpost installation unavailable');
     const approved = await outpost.pin(context);
     if (approved === null) return null;
     if (typeof outpost.ready !== 'function' ||
         !(typeof approved.payload === 'string' || Buffer.isBuffer(approved.payload)) ||
-        Buffer.byteLength(approved.payload) > MAX_MOD_PROFILE) throw Error('invalid Outpost profile');
+        Buffer.byteLength(approved.payload) > MAX_MOD_PROFILE) throw Error('invalid JAFFM Outpost profile');
     // Keep an independent copy so later staging cannot change a running tab.
     const payload = Buffer.from(approved.payload);
     const generation = hash(payload);
-    if (generation !== approved.generation) throw Error('invalid Outpost generation');
+    if (generation !== approved.generation) throw Error('invalid JAFFM Outpost generation');
     const descriptor = { generation, capability: PROFILE_CAPABILITY, bytes: payload.length };
     const key = hash(JSON.stringify([descriptor, context]));
     // Probes must still recheck approval, bytes and build. Avoid decoding
@@ -1048,7 +1048,7 @@ export function createNativeApp({ appDir, game, entry = 'SwgClient.mjs', present
     const text = utf8Fatal.decode(payload);
     const profile = parseUniqueJson(text, { maxDepth: 3 });
     if (JSON.stringify(profile) !== text || !supportsProfile(profile, context, payload.length))
-      throw Error('invalid Outpost profile');
+      throw Error('invalid JAFFM Outpost profile');
     return { descriptor, payload, context, key };
   }
 
@@ -1070,7 +1070,7 @@ export function createNativeApp({ appDir, game, entry = 'SwgClient.mjs', present
         const context = await outpostContext(chosen, selected, own, cfgKey, memory64);
         mods = await bindOutpost(context);
       } catch (cause) {
-        throw Object.assign(Error('Outpost profile unavailable', { cause }), { code: 'outpost' });
+        throw Object.assign(Error('JAFFM Outpost profile unavailable', { cause }), { code: 'outpost' });
       }
     }
     if (managed && pinnedGeneration !== undefined && pinnedGeneration !== (mods?.descriptor.generation ?? null))

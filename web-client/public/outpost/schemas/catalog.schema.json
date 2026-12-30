@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "catalog.schema.json",
-  "title": "Outpost v1 catalog",
-  "description": "Project releases, collection histories and galaxy features with optional delivery details.",
+  "title": "JAFFM Outpost v1 catalog",
+  "description": "Project releases, collection histories, galaxy features and optional previews of work in progress.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "sequence", "publishedAt", "client", "projects", "collections", "features"],
@@ -25,9 +25,31 @@
       "type": "array",
       "maxItems": 2048,
       "items": { "$ref": "#/$defs/feature" }
+    },
+    "previews": {
+      "type": "array",
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/preview" },
+      "description": "Each preview ID must be unique and distinct from every project, collection and feature ID. The catalog validator checks IDs across listings."
     }
   },
   "$defs": {
+    "preview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "by", "description", "art", "format", "approximateGB"],
+      "properties": {
+        "id": { "$ref": "common.schema.json#/$defs/id" },
+        "title": { "$ref": "common.schema.json#/$defs/heading" },
+        "by": { "$ref": "common.schema.json#/$defs/heading" },
+        "description": { "$ref": "common.schema.json#/$defs/text" },
+        "art": { "$ref": "common.schema.json#/$defs/art" },
+        "format": { "const": "tre" },
+        "approximateGB": { "type": "integer", "minimum": 1, "maximum": 100000 }
+      },
+      "description": "Display metadata only. A preview has no releases, download links or installation instructions."
+    },
     "client": {
       "type": "object",
       "additionalProperties": false,

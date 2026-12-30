@@ -212,7 +212,7 @@ export function openLibrary({ mode, appDir, context, folder }) {
 
   async function act({ action, payload, revision }) {
     requireState(payload && typeof payload === 'object' && !Array.isArray(payload) &&
-      Number.isSafeInteger(revision) && typeof action === 'string', 'Choose an Outpost action.');
+      Number.isSafeInteger(revision) && typeof action === 'string', 'Choose a JAFFM Outpost action.');
     if (action === 'check') {
       await check();
       return view();

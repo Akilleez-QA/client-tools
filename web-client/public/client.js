@@ -128,7 +128,7 @@ function syncSelectButtons() {
   outpost.inert = signingIn || selectingServer || (serverBusy && !checking);
 }
 
-// Outpost owns update checks. The launcher only reads its locally cached counts.
+// JAFFM Outpost owns update checks. The launcher only reads its locally cached counts.
 async function showOutpostCounts() {
   let summary;
   try {

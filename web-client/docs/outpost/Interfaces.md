@@ -1,6 +1,6 @@
-# Outpost v1 author interfaces
+# JAFFM Outpost v1 author interfaces
 
-**Start with a ground HUD project.** Choose one or more built-in features in a `web.hud/1` manifest. Package it in a project with creator credit, permission terms and release notes. Use the [creator tools](Toolbox.md) to prepare a file, then open the project JSON in Outpost to inspect it before adding it to a local catalog.
+**Start with a ground HUD project.** Choose one or more built-in features in a `web.hud/1` manifest. Package it in a project with creator credit, permission terms and release notes. Use the [creator tools](Toolbox.md) to prepare a file, then open the project JSON in JAFFM Outpost to inspect it before adding it to a local catalog.
 
 **Share a collection to offer choices.** Share a setup when the recipient wants the exact selection. Both files refer to project releases by ID and version. A painting project embeds your artwork. A setup carries only its release pin. Send any missing local projects separately, with permission.
 
@@ -13,11 +13,11 @@
 | `web.palette/1` | Complete ground and space color maps | Select one palette. |
 | `web.accent/1` | One highlight for an exact palette release | Select one highlight per scene. |
 
-Each release has one capability. A collection can mix classes. Galaxy projects use a separate delivery format. Files from the other editing tools need an accepted manifest type before Outpost can apply them.
+Each release has one capability. A collection can mix classes. Galaxy projects use a separate delivery format. Files from the other editing tools need an accepted manifest type before JAFFM Outpost can apply them.
 
 ## Choose a schema
 
-Use [JSON Schema Draft 2020-12 files](../../public/outpost/schemas/) from the same checkout as the client. Keep the directory together. All references resolve relative to the containing schema. Associate the entry file in your editor or register the schemas under their filenames in a validator. Outpost rejects extra fields, including a `$schema` field added to a mod.
+Use [JSON Schema Draft 2020-12 files](../../public/outpost/schemas/) from the same checkout as the client. Keep the directory together. All references resolve relative to the containing schema. Associate the entry file in your editor or register the schemas under their filenames in a validator. JAFFM Outpost rejects extra fields, including a `$schema` field added to a mod.
 
 | Document | Schema | Contents |
 | --- | --- | --- |

@@ -44,9 +44,9 @@ export function shareCode(data) {
 function readData(raw) {
   requireValue(raw.length <= maxLength, tooLarge);
   const text = raw.trim();
-  requireValue(text, 'Paste a complete share code or Outpost JSON.');
+  requireValue(text, 'Paste a complete share code or JAFFM Outpost JSON.');
   if (!text.startsWith('OUTPOST')) return parseData(raw);
-  requireValue(text.startsWith(prefix), 'This version of Outpost only reads OUTPOST1 codes.');
+  requireValue(text.startsWith(prefix), 'This version of JAFFM Outpost only reads OUTPOST1 codes.');
   let json;
   try {
     const code = text.slice(prefix.length).replaceAll('-', '+').replaceAll('_', '/');
@@ -60,9 +60,9 @@ function readData(raw) {
 }
 
 function setupProfile(data) {
-  requireValue(data.kind === 'outpost-setup' && data.schema === 1, 'Choose an Outpost format 1 setup.');
+  requireValue(data.kind === 'outpost-setup' && data.schema === 1, 'Choose a JAFFM Outpost format 1 setup.');
   requireValue(Object.keys(data).length === 5 && ['name', 'items', 'winners'].every(key => Object.hasOwn(data, key)),
-    'This setup has missing or extra fields. Ask for a fresh export from Outpost.');
+    'This setup has missing or extra fields. Ask for a fresh export from JAFFM Outpost.');
   const { name, items, winners } = data;
   return validateProfile({ id: 'shared', name, items, winners, collections: [] });
 }
@@ -279,11 +279,11 @@ function openView({ icon, art, esc, state }) {
     <div class="lead"><h1>Open a shared setup</h1><p>Check a setup, collection or project before adding anything.</p></div>
     <div class="opOpen">
       <div class="split" data-entry>
-        <section class="box" aria-label="Open an Outpost export">
+        <section class="box" aria-label="Open a JAFFM Outpost export">
           <div class="openDrop full" data-drop>
             <span class="openGlyph">${icon('layers')}</span>
             <h2>Drop your file here</h2>
-            <p>Choose an Outpost JSON file or paste a share code.</p>
+            <p>Choose a JAFFM Outpost JSON file or paste a share code.</p>
             <div class="actions">
               <button class="btn primary" data-action="file">${icon('plus')} Choose file</button>
               <button class="btn" data-action="paste">${icon('pencil')} Paste code</button>
@@ -301,7 +301,7 @@ function openView({ icon, art, esc, state }) {
             </div>
           </div>
           <input type="file" hidden accept=".json,application/json" aria-label="Choose JSON file">
-          <div class="view-title muted">${icon('lock')} Outpost checks the file in this browser. Your profiles stay unchanged.</div>
+          <div class="view-title muted">${icon('lock')} JAFFM Outpost checks the file in this browser. Your profiles stay unchanged.</div>
         </section>
         <aside class="box openGuide">
           <img class="shot" src="${esc(art('dusk'))}" alt="">
@@ -318,10 +318,10 @@ function openView({ icon, art, esc, state }) {
 }
 
 function reportFor(ctx, data) {
-  requireValue(data && typeof data === 'object' && !Array.isArray(data), 'Choose an Outpost project, collection or setup.');
+  requireValue(data && typeof data === 'object' && !Array.isArray(data), 'Choose a JAFFM Outpost project, collection or setup.');
   if (data.kind === 'outpost-setup') return checkSetup(ctx.state.catalog, data);
   if (data.kind === 'outpost-collection') return checkCollection(ctx.state, data);
-  if (Object.hasOwn(data, 'kind')) throw new Error('This export is not a supported Outpost project, collection or setup.');
+  if (Object.hasOwn(data, 'kind')) throw new Error('This export is not a supported JAFFM Outpost project, collection or setup.');
   return checkProject(ctx.state, data);
 }
 
@@ -335,7 +335,7 @@ function reportView(ctx, data, info) {
   const canOpen = valid && (local || (!setup && !action));
   let label, hint;
   if (!valid) {
-    hint = 'Check the highlighted releases or ask for a corrected export. Outpost never substitutes another version.';
+    hint = 'Check the highlighted releases or ask for a corrected export. JAFFM Outpost never substitutes another version.';
   } else if (!canOpen) {
     hint = 'Open this file in your local Web Client to use it. This catalog can only show the contents.';
   } else if (setup) {
@@ -571,7 +571,7 @@ export function renderShare(ctx) {
       <button class="btn full" data-save>${icon('download')} Save setup JSON</button>
       <div class="callout full" data-status role="status" hidden></div>
       <div class="column"><strong>For your friend</strong>
-        <p>Go to <a href="#open">Open a shared setup</a> in Outpost and paste the code or drop the file. Review it in a new profile.</p>
+        <p>Go to <a href="#open">Open a shared setup</a> in JAFFM Outpost and paste the code or drop the file. Review it in a new profile.</p>
       </div>
       <details><summary>Preview share code</summary>
         <label class="field tight">Setup code<textarea readonly rows="5" spellcheck="false" class="mono" dir="ltr"></textarea></label>

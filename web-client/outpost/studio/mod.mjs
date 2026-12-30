@@ -16,7 +16,7 @@ const hudText = {
   'precision-target': 'See close target distances in tenths of a meter and a percentage for visible target health.',
   'radar-compass': 'See the camera bearing in degrees and compass direction beside the radar range.'
 };
-const help = `Outpost   •   node outpost/studio/mod.mjs COMMAND [--catalog BASE.json]
+const help = `JAFFM Outpost   •   node outpost/studio/mod.mjs COMMAND [--catalog BASE.json]
 
   init hud ID --by CREDIT --out FILE [--title TITLE] [--feature NAME]
   init collection ID --by CREDIT --out FILE [--title TITLE]
@@ -249,7 +249,7 @@ function checkedDocument(data, base) {
   if (data?.kind === 'outpost-setup') {
     const { name, items, winners } = data;
     if (data.schema !== 1 || Object.keys(data).length !== 5 || !Array.isArray(items) || !items.length)
-      fail('Choose an Outpost format 1 setup with at least one mod.');
+      fail('Choose a JAFFM Outpost format 1 setup with at least one mod.');
     const profile = validateProfile({ id: 'shared', name, items, collections: [], winners });
     return { kind: 'setup', profile, catalog: base };
   }
@@ -402,7 +402,7 @@ function main([first, ...args]) {
       if (result.issues.length) fail(result.issues[0]);
       if (result.conflicts.length) fail(`The setup needs a winner for ${result.conflicts[0].target}.`);
     }
-    console.log(`Valid Outpost ${doc.kind}.`);
+    console.log(`Valid JAFFM Outpost ${doc.kind}.`);
     if (doc.manifest) explainRelease(doc.manifest);
     if (doc.kind === 'project') for (const { manifest } of data.releases) explainRelease(manifest);
     return;
@@ -412,7 +412,7 @@ function main([first, ...args]) {
     checkedDocument(draft, base);
     return save(values.out, draft);
   }
-  if (!doc.additions) fail('Import a project or an Outpost collection export.');
+  if (!doc.additions) fail('Import a project or a JAFFM Outpost collection export.');
   if (!doc.additions.length) fail('No new release or revision to import.');
   save(values.out, doc.catalog);
   console.log(`Added ${doc.kind} ${data.id ?? data.collection.id} at ${doc.additions.join(', ')}. Unsigned candidate only.`);
@@ -421,6 +421,6 @@ function main([first, ...args]) {
 try {
   main(process.argv.slice(2));
 } catch (error) {
-  console.error(`Outpost   ${error.message}`);
+  console.error(`JAFFM Outpost   ${error.message}`);
   process.exitCode = 1;
 }

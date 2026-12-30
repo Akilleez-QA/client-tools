@@ -74,7 +74,7 @@ function initialize(db, origin) {
       `);
       db.prepare('INSERT INTO settings VALUES (1,?,?)').run(origin, randomBytes(32));
     } else if (id !== APP_ID || version !== 1) {
-      throw new Error('Expected an Outpost community database, version 1.');
+      throw new Error('Expected a JAFFM Outpost community database, version 1.');
     }
     const settings = db.prepare('SELECT origin,secret FROM settings WHERE id=1').get();
     if (settings?.origin !== origin || settings.secret?.length !== 32)

@@ -17,7 +17,7 @@ function openDocument(table, name) {
   };
 }
 
-// Keep edits intact across Outpost route changes without persisting files.
+// Keep edits intact across JAFFM Outpost route changes without persisting files.
 let doc = openDocument(createStf(), 'strings');
 const unsaved = () => doc.draft !== null || doc.modified;
 function warnOnExit(event) {
@@ -102,7 +102,7 @@ export function renderStf({ link, icon }) {
         </section>
         <section class="box stfDetail" aria-label="String editor" data-editor></section>
       </div>
-      <small class="stfPrivacy">Open an unpacked STF v1 up to 16 MiB or an Outpost translation sheet up to 48 MiB.
+      <small class="stfPrivacy">Open an unpacked STF v1 up to 16 MiB or a JAFFM Outpost translation sheet up to 48 MiB.
         Files stay in this tab. Download your work before reloading.
         An STF belongs under <code>string/&lt;locale&gt;/</code> in your project. This editor never installs files.</small>
     </section>`;

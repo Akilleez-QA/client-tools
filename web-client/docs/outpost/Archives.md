@@ -19,7 +19,7 @@ Open **Archive B** and choose **Shared paths** to find potential conflicts. **On
 | Checksum differs | Recorded checksums differ for entries of equal decoded size. Recompression can cause this. |
 | Checksum agrees | The recorded MD5, compression method and sizes agree. The explorer has not read either payload. |
 | Equal size | The decoded sizes agree without comparable checksum evidence. |
-| Marker | A zero-length TREE entry marks a deletion. A zero-length TOC entry is unavailable. |
+| Marker | A zero-length TREE entry marks a deletion. A TOC entry with zero length or a zero offset is unavailable. The client can continue to a lower-priority mount. |
 | Path CRC issues | A stored CRC differs from the normalized path’s CRC. Native lookup may fail. |
 
 **Save matching metadata** downloads the current filtered results as JSON, up to 10,000 paths at once. The report includes virtual filenames, TOC member names and index fields. Review these names before sharing. It omits the selected files’ local names and contents.
@@ -31,7 +31,7 @@ Open **Archive B** and choose **Shared paths** to find potential conflicts. **On
 3. Review the normalized targets and the output filename. Duplicate destinations, empty files, drive letters and traversal paths block the build.
 4. Confirm permission for all selected files and choose **Download TRE**. Changing the list or a target clears this confirmation.
 
-The writer accepts up to 128 files of at most 32 MiB each, with at most 128 MiB of combined input. It emits an uncompressed TREE 0005 with a sorted index and stored-file MD5 table. It preserves the supplied bytes and does not check an asset’s internal schema or prove that the client will load it. Saving an archive leaves the game installation and Outpost profiles unchanged. Drafts are held in this page’s memory. Save your work before navigating away.
+The writer accepts up to 128 files of at most 32 MiB each, with at most 128 MiB of combined input. It emits an uncompressed TREE 0005 with a sorted index and stored-file MD5 table. It preserves the supplied bytes and does not check an asset’s internal schema or prove that the client will load it. Saving an archive leaves the game installation and JAFFM Outpost profiles unchanged. Drafts are held in this page’s memory. Save your work before navigating away.
 
 ## Format notes
 

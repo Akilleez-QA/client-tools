@@ -1,8 +1,10 @@
-# Host an Outpost catalog
+# Host a JAFFM Outpost catalog
 
 Run the commands from `web-client/` with Node.js 24 or newer. The read-only catalog needs only Node and the checkout. [Community feedback and rankings](Community.md) optionally use a private SQLite file. Both modes work without game files, a game server, a player account or a cloud service.
 
 Use a dedicated OS account on the host. Give it read access to the UI and, for signed updates, the catalog and public key. Keep the signing key on a separate machine.
+
+For a [private model comparison](Previews.md), run a separate local host. Keep the preview media on your own computer. Never add `--local-previews` to a proxied or public instance.
 
 ## Browse the bundled catalog
 
@@ -141,7 +143,7 @@ export SWG_OUTPOST_CATALOG_URL='https://mods.example.org/outpost/v1/catalog.json
 export SWG_OUTPOST_PUBLIC_KEY="$OUTPOST_PUBLIC/public.pem"
 ```
 
-For a catalog on the same machine, the local URL is `http://127.0.0.1:8790/outpost/v1/catalog.json`. Remote catalogs require HTTPS. Open Updates in local Outpost to check the feed. A published version is an offer. Players review their own pins and build Web Client source locally.
+For a catalog on the same machine, the local URL is `http://127.0.0.1:8790/outpost/v1/catalog.json`. Remote catalogs require HTTPS. Open Updates in local JAFFM Outpost to check the feed. A published version is an offer. Players review their own pins and build Web Client source locally.
 
 With the standard `/outpost/v1/catalog.json` path, the local manager can link to [Trending](Community.md) on that same origin. Feedback and rankings stay on the hosted site. Checking the signed feed adds no download or referral counts.
 

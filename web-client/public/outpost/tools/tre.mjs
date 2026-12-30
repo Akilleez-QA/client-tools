@@ -123,7 +123,7 @@ export function renderTre(ctx) {
           <button type="button" class="btn primary full" data-download disabled>Download TRE</button>
           <button type="button" class="smallbtn soft" data-cancel hidden>Cancel</button>
           <p class="small wrap" data-write-status role="status"></p>
-          <p class="small">This creates a standalone download. It leaves the game installation and all Outpost profiles unchanged.</p>
+          <p class="small">This creates a standalone download. It leaves the game installation and all JAFFM Outpost profiles unchanged.</p>
         </section>
       </div>
     </section>`;

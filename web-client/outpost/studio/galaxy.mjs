@@ -372,7 +372,7 @@ async function main(args) {
 if (import.meta.main ?? (process.argv[1] && resolve(process.argv[1]) === import.meta.filename)) {
   try { await main(process.argv.slice(2)); }
   catch (error) {
-    console.error(`Outpost packaging failed. ${error.message}`);
+    console.error(`JAFFM Outpost packaging failed. ${error.message}`);
     process.exitCode = 1;
   }
 }

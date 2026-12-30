@@ -241,7 +241,7 @@ export function openCommunity({ catalog, path, origin, player }) {
           if (!attachment || data.part === 'archive') res.once('finish', () => {
             if (req.aborted || !res.writableFinished || res.statusCode !== 200) return;
             try { session.count(data.key, true); }
-            catch { console.warn('Outpost could not record a completed transfer. Check the community database.'); }
+            catch { console.warn('JAFFM Outpost could not record a completed transfer. Check the community database.'); }
           });
           if (attachment) {
             headers(res, 200, attachment.type, attachment.size, attachment.name);
