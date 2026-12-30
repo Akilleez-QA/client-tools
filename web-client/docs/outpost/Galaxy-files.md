@@ -23,6 +23,45 @@ If the archive matches but the selected folder does not, check the folder and lo
 
 The file check runs locally. JAFFM Outpost never installs files or changes the server. A matching installation still needs an in-game check.
 
+## Explore the ship in 3D
+
+Open the [Razor Crest](#feature/razor-crest-pob) on a private gallery host. Choose **Exterior** to orbit the ship. Drag to rotate, scroll to zoom and Shift-drag to pan. Choose **Compare detail** to slide between Old Flurry’s distant and near meshes, or **Wireframe** to see individual triangles.
+
+**Interior** starts at the ramp. Drag to look around. Use W, A, S and D or the on-screen arrows to walk. **Deck plan** shows your heading, with the cockpit at the top and the ramp in gold. Jump to a viewpoint below the scene. **Reset** restores that viewpoint. The arrow keys turn the camera, plus and minus zoom, and Escape closes the expanded view. **Textures** opens the original DDS maps and their smaller mip levels.
+
+### Start a private gallery
+
+From `web-client/` with Node.js 24 or newer, use an existing checkout of the [Old Flurry Development Team’s kit](https://github.com/edgewoodnm/razor-crest-pob/tree/d0996909896ddf5542f1d34ff33abd7d4c024f27) or fetch it in a private directory. Keep the art and [license](https://github.com/edgewoodnm/razor-crest-pob/blob/d0996909896ddf5542f1d34ff33abd7d4c024f27/LICENSE) together. The gallery reads the art directly. It does not run the kit’s builder.
+
+```sh
+KIT="$(mktemp -d)/razor-crest-pob"
+git clone --no-checkout https://github.com/edgewoodnm/razor-crest-pob.git "$KIT"
+git -C "$KIT" checkout --detach d0996909896ddf5542f1d34ff33abd7d4c024f27
+npm ci --ignore-scripts
+node outpost/host/serve.mjs --local-ship "$(cd "$KIT" && pwd -P)"
+```
+
+Open `http://127.0.0.1:8790/outpost/#feature/razor-crest-pob` on that computer. Keep this port private. Do not forward or proxy it. The host checks all 24 kit resources against the reviewed revision. Three.js loads locally from the Web Client dependencies. The 3D view needs WebGL 2. The texture browser works without it.
+
+The kit supplies both hulls, the bridge, five textures, eleven shader definitions, the walking floor and seven cabin lights. The pilot view uses the kit’s seat camera. The chair and wall terminal are separate objects supplied by a compatible client.
+
+- For a furnished cabin, add `--ship-props DIRECTORY`. Copy the eight stock resources below from your own game data. Preserve the paths and keep them private.
+- The browser renders a catalog cover from the mesh. To supply your own cover and fallback stills instead, add `--ship-posters DIRECTORY` with `hull.webp` and `cabin.webp`, up to 3 MiB each.
+- Both optional directories need absolute paths outside the source tree on a POSIX filesystem. Use owned directories with mode `0700` and regular files with mode `0600`. Avoid links.
+
+```text
+appearance/mesh/frn_spc_chair_pilot_s01_l0.msh
+appearance/mesh/frn_all_data_terminal_wall_s2_l0.msh
+shader/yt1300_cockpitchair_s01_as9.sht
+shader/frn_all_data_terminal_wall_s2_base.sht
+shader/frn_all_data_terminal_wall_s2_scr.sht
+texture/yt1300_cockpitchair_s01.dds
+texture/frn_all_data_terminal_wall_s2_base.dds
+texture/frn_all_data_terminal_wall_s2_scr.dds
+```
+
+The viewer uses studio lighting outside and approximates the original materials inside. Its floor and obstacles guide the camera. It does not install the ship, run engine effects or verify boarding and flight. Check those in game on a galaxy running the matching client and server files.
+
 ## Build for your own galaxy
 
 Use Python 3.10 or later and Node.js 24 or later. Start in `web-client/`. Choose a new private working directory outside all source, game and web roots. Review the [Old Flurry source and installation notes](https://github.com/edgewoodnm/razor-crest-pob/tree/d0996909896ddf5542f1d34ff33abd7d4c024f27) before running the builder. These shell commands fetch the revision supported by this packer.

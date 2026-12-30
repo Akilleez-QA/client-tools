@@ -4,7 +4,7 @@ Run the commands from `web-client/` with Node.js 24 or newer. The read-only cata
 
 Use a dedicated OS account on the host. Give it read access to the UI and, for signed updates, the catalog and public key. Keep the signing key on a separate machine.
 
-For a [private model comparison](Previews.md), run a separate local host. Keep the preview media on your own computer. Never add `--local-previews` to a proxied or public instance.
+Use a separate local host for a [model comparison](Previews.md) or the [Razor Crest gallery](Galaxy-files.md#explore-the-ship-in-3d). Both galleries can share the same private catalog. The ship viewer uses the Web Client’s pinned Three.js dependency. Never add `--local-previews` or `--local-ship` to a proxied or public instance.
 
 ## Browse the bundled catalog
 

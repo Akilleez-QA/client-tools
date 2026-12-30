@@ -10,6 +10,8 @@ Use the [model comparison guide](Previews.md) to pack matching meshes, shaders a
 
 ## Build a galaxy release
 
+To [explore the Razor Crest in 3D](Galaxy-files.md#explore-the-ship-in-3d), open the original art on a private gallery host. You can inspect the hulls, walk through the cabin and view the texture maps before preparing any player files.
+
 For Razor Crest POB, follow [Galaxy files](Galaxy-files.md) to prepare the upstream kit, your own game inputs and the merged overlay. The separate [galaxy packer](../../outpost/studio/galaxy.mjs) writes a **new directory** containing both `client/` and `host/`. Players need the TRE and matching file list. Operators also need the private server resources, scripts, native changes and database registrations. Review both halves and verify them together in game before [offering player downloads](Hosting.md#offer-player-files-for-your-galaxy).
 
 ## Read a starter project

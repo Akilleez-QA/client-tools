@@ -4,6 +4,7 @@ import { readPlayer } from './player.mjs';
 import { readPreviews } from './preview.mjs';
 import { openCommunity } from './community.mjs';
 import { resolve } from 'node:path';
+import { readFile } from 'node:fs/promises';
 import pkg from '../../package.json' with { type: 'json' };
 import { stable } from '../../public/outpost/model.mjs';
 import { checkUpdates } from '../../public/outpost/updates.mjs';
@@ -13,7 +14,42 @@ import { fingerprint, parseHostOptions, readCatalog, readEnvelope, readPublicKey
 const HOST = '127.0.0.1';
 const usage = `node outpost/host/serve.mjs [--port 8790] [--catalog SIGNED.json --public-key PUBLIC.pem]
   [--community DATABASE --origin ORIGIN [--player-files DIRECTORY]] [--local-previews DIRECTORY]
-Use --local-previews only on this computer. Never forward this port or expose it through a proxy.`;
+  [--local-ship KIT [--ship-props DIRECTORY] [--ship-posters DIRECTORY]]
+Local previews and ship galleries are private to this computer.
+Never forward their port or expose it through a proxy.`;
+
+async function shipGallery(opts, catalog) {
+  if (!opts['local-ship']) {
+    if (opts['ship-props'] || opts['ship-posters']) throw new Error(usage);
+    return null;
+  }
+  const { readShip } = await import('./ship.mjs');
+  const ship = readShip(opts['local-ship'], opts['ship-props'], catalog);
+  if (opts['ship-posters']) {
+    const { privateDir, readPrivate } = await import('./preview.mjs');
+    const dir = privateDir(opts['ship-posters']);
+    ship.info.posters = {};
+    for (const key of ['hull', 'cabin']) {
+      const bytes = readPrivate(resolve(dir, key + '.webp'), 3 * 1024 * 1024);
+      if (bytes.length < 20 || bytes.toString('latin1', 0, 4) !== 'RIFF' ||
+          bytes.toString('latin1', 8, 12) !== 'WEBP' || bytes.readUInt32LE(4) + 8 !== bytes.length)
+        throw new Error('The hull and cabin posters must both use WebP.');
+      const file = 'ship-' + key + '.webp';
+      ship.info.posters[key] = file;
+      ship.files.set(file, { bytes, type: 'image/webp' });
+    }
+  }
+  // Use the renderer already pinned by this Web Client. No CDN or extra
+  // repository is involved, and a catalog without a ship needs no packages.
+  for (const file of ['three.module.js', 'three.core.js']) {
+    const src = new URL('../../node_modules/three/build/' + file, import.meta.url);
+    const bytes = await readFile(src).catch(() => {
+      throw new Error('Run npm ci in the Web Client folder before opening the local ship gallery.');
+    });
+    ship.files.set(file, { bytes, type: 'text/javascript' });
+  }
+  return ship;
+}
 
 async function snapshot(opts) {
   if (Boolean(opts.catalog) !== Boolean(opts['public-key'])) throw new Error(usage);
@@ -23,10 +59,12 @@ async function snapshot(opts) {
   if (opts['player-files'] && !opts.community)
     throw new Error('Enable community hosting to serve a reviewed player package.');
   const player = opts['player-files'] ? await readPlayer(opts['player-files'], catalog) : null;
-  const previews = opts['local-previews'] ? readPreviews(opts['local-previews'], catalog) : null;
+  const ship = await shipGallery(opts, catalog);
+  const previews = opts['local-previews'] || ship ? readPreviews(opts['local-previews'], catalog, ship) : null;
   const state = {
     ...(player && { player: player.info }),
     ...(previews && { localPreviews: previews.info }),
+    ...(ship && { localShip: ship.info }),
     mode: 'catalog', community: !!opts.community, catalog, profiles: [], selected: '', localIds: [], localCollectionIds: [],
     saved: [], following: [], seen: { projects: [], collections: [] }, clientVersion: pkg.version,
     feed: {
@@ -84,12 +122,13 @@ async function handle(req, res, data) {
 
 async function main(args) {
   if (args.length === 1 && ['--help', '-h'].includes(args[0])) return console.log(usage);
-  const opts = parseHostOptions(args, ['port', 'catalog', 'public-key', 'community', 'origin', 'player-files', 'local-previews']);
+  const opts = parseHostOptions(args, ['port', 'catalog', 'public-key', 'community', 'origin', 'player-files',
+    'local-previews', 'local-ship', 'ship-props', 'ship-posters']);
   const port = opts.port ?? '8790';
   if (!/^[1-9]\d{0,4}$/.test(port) || Number(port) > 65535)
     throw new Error('Use a port from 1 to 65535.');
   if (Boolean(opts.community) !== Boolean(opts.origin)) throw new Error(usage);
-  if (opts['local-previews'] && opts.origin && opts.origin !== `http://${HOST}:${port}`)
+  if ((opts['local-previews'] || opts['local-ship']) && opts.origin && opts.origin !== `http://${HOST}:${port}`)
     throw new Error('Local preview media requires the direct loopback origin. Disable all forwarding.');
   if (opts.origin?.startsWith('http:') && opts.origin !== `http://${HOST}:${port}`)
     throw new Error('The loopback community origin must match the host and port.');

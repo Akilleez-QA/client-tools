@@ -1,7 +1,8 @@
+import { bindShip, bindShipPosters, localShip, shipInspector, shipPoster } from './ship.mjs';
 import { renderExhibit, bindExhibit, previewCover } from './preview.mjs';
 import { compareVersions } from '../model.mjs';
 import { resolveProfile } from '../resolve.mjs';
-import { downloadListing, renderSignals } from './community.mjs';
+import { downloadListing, hostedLink, renderSignals } from './community.mjs';
 import { bindGalaxyFiles, renderGalaxyFiles } from './galaxy.mjs';
 
 const communityEnabled = state => state.mode === 'catalog' && state.community === true;
@@ -125,11 +126,13 @@ function colorStrip(manifest) {
 
 export function card(ctx, kind, obj, meta = describe(kind, obj)) {
   const { art, esc, icon } = ctx;
+  const ship = kind === 'feature' && localShip(ctx, obj);
   const badge = kind === 'project' ? '' : kind === 'feature' && !obj.delivery ? 'yellow' : 'blue';
   return `<article class="tile catalog-tile wrap">
-    <div class="photo">${kind === 'preview' ? previewCover(ctx, obj) : isPainting(meta.manifest) ? paintingThumbnail(ctx, meta.manifest)
+    <div class="photo">${kind === 'preview' ? previewCover(ctx, obj) : ship ? shipPoster(ctx, obj)
+      : isPainting(meta.manifest) ? paintingThumbnail(ctx, meta.manifest)
       : `<img src="${esc(art(obj.art))}" loading="lazy" alt="">`}
-      <span class="tag">${icon(meta.icon)}${esc(meta.label)}</span>
+      <span class="tag">${icon(meta.icon)}${esc(meta.label)}${ship ? ' · 3D' : ''}</span>
       ${meta.category === 'palette' || meta.category === 'accent' ? colorStrip(meta.manifest) : ''}
     </div>
     <div class="detail">
@@ -209,11 +212,13 @@ function searchText({ obj, kind, meta }, projects) {
   return normalize(parts.join(' '));
 }
 
-function featured(rows) {
+function featured(rows, ctx) {
   const kit = rows.find(row => row.kind === 'collection' && row.obj.id === 'pilots-field-kit');
   const projects = rows.filter(row => row.meta.category === 'hud').slice(0, 3);
-  const source = rows.find(row => row.kind === 'feature');
-  return [kit, rows.find(row => row.kind === 'preview'), ...projects, source].filter(Boolean);
+  const gallery = rows.find(row => row.kind === 'feature' && localShip(ctx, row.obj));
+  const source = gallery || rows.find(row => row.kind === 'feature');
+  const picks = [kit, rows.find(row => row.kind === 'preview'), ...projects];
+  return (gallery ? [gallery, ...picks] : [...picks, source]).filter(Boolean);
 }
 
 function hero(ctx, choices) {
@@ -221,16 +226,21 @@ function hero(ctx, choices) {
   const { esc, art, icon } = ctx;
   const index = view.slide % choices.length;
   const { obj, meta, kind } = choices[index];
-  const action = kind === 'preview' ? 'View preview' : kind === 'collection' ? 'Explore collection'
+  const gallery = kind === 'feature' && localShip(ctx, obj);
+  const action = gallery ? 'Explore in 3D'
+    : kind === 'preview' ? 'View preview' : kind === 'collection' ? 'Explore collection'
     : kind === 'feature' ? obj.delivery ? 'Files and setup' : 'View project' : 'View mod';
   const count = value => String(value).padStart(2, '0');
+  const summary = gallery
+    ? 'Orbit the hull, walk up the ramp to the pilot seat, and inspect the original textures. Noncommercial use only.'
+    : obj.description;
   return `<section class="hero media catalog-hero wrap" aria-label="Featured in the catalog">
-    ${kind === "preview" ? previewCover(ctx, obj, true) : `<img class="cover" src="${esc(art(obj.art))}" alt="">`}<div class="shade"></div>
+    ${kind === "preview" ? previewCover(ctx, obj, true) : (kind === "feature" && shipPoster(ctx,obj,true)) || `<img class="cover" src="${esc(art(obj.art))}" alt="">`}<div class="shade"></div>
     <div class="hero-content" aria-live="polite">
       <span class="eyebrow">${icon(meta.icon)} Featured ${meta.category === 'hud' ? 'HUD mod' : meta.label.toLowerCase()}</span>
       <h1>${esc(obj.title)}</h1>
       <div class="who"><span>By ${esc(obj.by)}</span>${dot}<span>${esc(meta.version)}</span></div>
-      <p>${esc(obj.description)}</p>
+      <p>${esc(summary)}</p>
       <div class="actions"><a href="#${kind}/${esc(obj.id)}" class="btn primary">${action} ${icon('arrow')}</a>
         ${bookmark(ctx, kind, obj)}</div>
     </div>
@@ -249,7 +259,7 @@ function discover(ctx) {
     view.query = query;
   }
   const rows = entries(state.catalog);
-  const choices = featured(rows);
+  const choices = featured(rows, ctx);
   const terms = normalize(query.trim()).split(/\s+/).filter(Boolean);
   const available = categories.filter(([category]) => category === 'all' || rows.some(row => row.meta.category === category));
   const sortOptions = orders.filter(([value]) => value !== 'saved' || state.mode === 'local');
@@ -260,7 +270,8 @@ function discover(ctx) {
     if (view.category !== 'all' && row.meta.category !== view.category) return false;
     if (view.order === 'saved' && !state.saved.includes(`${row.kind}/${row.obj.id}`)) return false;
     if (!terms.length) return true;
-    const text = searchText(row, projects);
+    const text = searchText(row, projects) + (row.kind === 'feature' && localShip(ctx, row.obj)
+      ? ' 3d model mesh textures exterior interior ship cockpit' : '');
     return terms.every(term => text.includes(term));
   });
   if (view.order === 'az') results.sort((a, b) => a.obj.title.localeCompare(b.obj.title, 'en'));
@@ -630,14 +641,21 @@ function featurePage(ctx, feature) {
   const local = ctx.state.mode === 'local';
   const delivery = !!feature.delivery;
   const files = renderGalaxyFiles(ctx, feature);
+  const viewer = shipInspector(ctx,feature);
+  const galleryLink = delivery && local && ctx.state.feed?.status === 'current' &&
+    /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/outpost\/$/.test(ctx.state.communityURL) &&
+    ['127.0.0.1', 'localhost'].includes(location.hostname)
+    ? hostedLink(ctx, 'feature/'+feature.id, 'Open local gallery') : '';
   return `${crumb(ctx, feature.title)}
-    <section class="hero media catalog-hero wrap">
-      <img class="cover" src="${esc(art(feature.art))}" alt=""><div class="shade"></div>
-      <div class="hero-content">
+    <section class="${viewer ? 'ship-heading' : 'hero media catalog-hero wrap'}">
+      ${viewer ? '' : `<img class="cover" src="${esc(art(feature.art))}" alt=""><div class="shade"></div>`}
+      <div class="${viewer ? '' : 'hero-content'}">
         <span class="eyebrow">${icon('globe')} Galaxy project · ${delivery ? 'Players &amp; operators' : 'Source only'}</span>
         <h1>${esc(feature.title)}</h1>
         <div class="who">By ${esc(feature.by)}</div>
+        ${viewer ? '</div>' : ''}
         <div class="actions">
+          ${galleryLink}
           ${delivery && files ? `<button class="btn primary" type="button" data-catalog-show-files>
             Files and setup ${icon('down')}</button>` : ''}
           ${ctx.state.mode === 'catalog' && ctx.state.community ? `<button class="btn" type="button" data-show-community>
@@ -645,8 +663,9 @@ function featurePage(ctx, feature) {
           ${local ? follow(ctx, 'feature', feature) + bookmark(ctx, 'feature', feature)
             : delivery ? '' : sourceLink(ctx, 'feature', feature, 'btn primary')}
         </div>
-      </div>
+      ${viewer ? '' : '</div>'}
     </section>
+    ${viewer}
     ${files ? `<div class="catalog-galaxy-files topGap" role="region" aria-label="Player files and operator setup"
       data-catalog-files tabindex="-1">${files}</div>` : ''}
     <div class="split topGap wrap">
@@ -686,7 +705,7 @@ function galaxies(ctx) {
       <p>${hasFiles ? 'If you play on an existing galaxy, confirm the version with its operator before choosing files.'
         : 'These listings explain what a galaxy operator would need to deploy.'}</p>
       ${features.length ? `<div class="list">${features.map(feature => `<div class="rowEntry catalog-proposal">
-        <img src="${esc(art(feature.art))}" alt="" loading="lazy">
+        ${shipPoster(ctx,feature) || `<img src="${esc(art(feature.art))}" alt="" loading="lazy">`}
         <div class="info flex"><span class="badge ${feature.delivery ? 'blue' : 'yellow'}">
           ${feature.delivery ? 'Players &amp; operators' : 'Source only'}</span>
           <h3><a class="featureTitle" href="#feature/${esc(feature.id)}">${esc(feature.title)} ${icon('next')}</a></h3>
@@ -695,7 +714,7 @@ function galaxies(ctx) {
           ${renderSignals(ctx, 'feature', feature)}
           <div class="actions">
             <a class="smallbtn${feature.delivery ? ' primary' : ''}" href="#feature/${esc(feature.id)}">
-              ${feature.delivery ? 'Files and setup' : 'Project details'} ${icon('next')}</a>
+              ${localShip(ctx, feature) ? 'Explore in 3D' : feature.delivery ? 'Files and setup' : 'Project details'} ${icon('next')}</a>
             ${follow(ctx, 'feature', feature)}${bookmark(ctx, 'feature', feature, true)}
           </div>
         </div>
@@ -771,7 +790,7 @@ function bindDiscover(ctx) {
   for (const button of root.querySelectorAll('[data-catalog-slide]')) {
     button.addEventListener('click', () => {
       const step = Number(button.dataset.catalogSlide);
-      const count = featured(entries(ctx.state.catalog)).length;
+      const count = featured(entries(ctx.state.catalog), ctx).length;
       view.slide = (view.slide + step + count) % count;
       refresh(`[data-catalog-slide="${step}"]`);
     });
@@ -790,6 +809,7 @@ export function bindCatalog(ctx) {
   const { page, project, release, feature, preview } = destination(ctx);
   if (preview) return bindExhibit(ctx, preview);
   bindPaintingThumbnails(ctx);
+  bindShipPosters(ctx);
   if (page === 'discover') return bindDiscover(ctx);
   if (feature) {
     ctx.root.querySelector('[data-catalog-show-files]')?.addEventListener('click', () => {
@@ -804,7 +824,8 @@ export function bindCatalog(ctx) {
       panel.focus({ preventScroll: true });
       panel.scrollIntoView({ block: 'center' });
     });
-    return bindGalaxyFiles(ctx);
+    bindGalaxyFiles(ctx);
+    return bindShip(ctx, feature);
   }
   if (!release) return;
   const picture = ctx.root.querySelector('[data-catalog-painting]');

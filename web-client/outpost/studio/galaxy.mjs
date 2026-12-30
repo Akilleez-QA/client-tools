@@ -99,6 +99,8 @@ function read(root, path, limit = treLimits.perFile) {
   } finally { closeSync(fd); }
 }
 
+export { read as readKitFile };
+
 function readGroup(root, names) {
   const expected = new Set(names);
   const dirs = new Set(['']);

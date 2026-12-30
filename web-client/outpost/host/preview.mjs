@@ -145,9 +145,19 @@ function snapshot(path, catalog) {
   return { info: index.previews, files };
 }
 
-export function readPreviews(path, catalog) {
+export { read as readPrivate, privateDirectory as privateDir };
+
+// Accept only memory-backed files already validated by the ship reader.
+// A gallery can run by itself or alongside the comparison gallery.
+export function readPreviews(path, catalog, ship) {
   let media;
-  try { media = snapshot(path, catalog); }
+  try {
+    media = path ? snapshot(path, catalog) : { info: [], files: new Map() };
+    for (const [file, resource] of ship?.files ?? []) {
+      check(!media.files.has(file), 'Choose different names for the ship and comparison gallery files.');
+      media.files.set(file, resource);
+    }
+  }
   catch (error) {
     if (error.code || error instanceof SyntaxError)
       throw new Error('Check the local preview directory and its index and media files.');
